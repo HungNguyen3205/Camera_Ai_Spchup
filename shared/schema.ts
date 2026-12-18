@@ -1,6 +1,8 @@
 import { z } from 'zod';
-export type Mode = 'portrait' | 'landscape';
+import { compositionIds } from './compositions';
+export type Mode = 'auto' | 'portrait' | 'landscape';
 export const presets = [
+  'auto',
   'full-body',
   'portrait',
   'environmental',
@@ -11,6 +13,7 @@ export const presets = [
 ] as const;
 export type Preset = (typeof presets)[number];
 export const presetOptions: Record<Mode, { value: Preset; label: string }[]> = {
+  auto: [{ value: 'auto', label: 'Tự nhận người & cảnh' }],
   portrait: [
     { value: 'full-body', label: 'Toàn thân' },
     { value: 'portrait', label: 'Chân dung' },
@@ -52,6 +55,16 @@ export const analysisSchema = z
       .strict()
       .nullable(),
     extraTips: z.array(z.string().trim().min(1).max(180)).max(2),
+    composition: z
+      .object({
+        kind: z.enum(compositionIds),
+        reason: z.string().trim().min(1).max(240),
+        alternatives: z.array(z.enum(compositionIds)).max(2),
+      })
+      .strict()
+      .nullable()
+      .optional()
+      .default(null),
     overlay: z
       .object({
         type: z.enum(['subject_target', 'horizon']),
@@ -65,7 +78,7 @@ export const analysisSchema = z
   .superRefine((r, c) => {
     if (r.status === 'ok' && !r.primaryTip)
       c.addIssue({ code: 'custom', message: 'Thiếu hướng dẫn chính.' });
-    if (r.status === 'needs_input' && (r.assessment !== 'unclear' || r.overlay))
+    if (r.status === 'needs_input' && (r.assessment !== 'unclear' || r.overlay || r.composition))
       c.addIssue({ code: 'custom', message: 'Ảnh chưa rõ không được có tọa độ gợi ý.' });
   });
 export type Analysis = z.infer<typeof analysisSchema>;
@@ -73,7 +86,7 @@ export type AnalysisResult = Analysis & { frameId: string; analyzedAt: string };
 export const requestSchema = z
   .object({
     frameId: z.string().uuid(),
-    mode: z.enum(['portrait', 'landscape']),
+    mode: z.enum(['auto', 'portrait', 'landscape']),
     preset: z.enum(presets),
     imageBase64: z
       .string()
@@ -86,7 +99,7 @@ export const requestSchema = z
   })
   .strict()
   .superRefine((r, c) => {
-    if (!presetOptions[r.mode].some((p) => p.value === r.preset) || r.imageBase64.length % 4)
+    if (r.imageBase64.length % 4)
       c.addIssue({ code: 'custom', message: 'Khung hình chưa hợp lệ.' });
   });
 export type AnalyzeRequest = z.infer<typeof requestSchema>;
@@ -129,6 +142,25 @@ export const geminiSchema = {
       ],
     },
     extraTips: { type: 'array', items: { type: 'string' }, maxItems: 2 },
+    composition: {
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: [...compositionIds] },
+            reason: { type: 'string' },
+            alternatives: {
+              type: 'array',
+              items: { type: 'string', enum: [...compositionIds] },
+              maxItems: 2,
+            },
+          },
+          required: ['kind', 'reason', 'alternatives'],
+          additionalProperties: false,
+        },
+        { type: 'null' },
+      ],
+    },
     overlay: {
       anyOf: [
         {
@@ -145,6 +177,15 @@ export const geminiSchema = {
       ],
     },
   },
-  required: ['status', 'sceneMatch', 'summary', 'assessment', 'primaryTip', 'extraTips', 'overlay'],
+  required: [
+    'status',
+    'sceneMatch',
+    'summary',
+    'assessment',
+    'primaryTip',
+    'extraTips',
+    'overlay',
+    'composition',
+  ],
   additionalProperties: false,
 };

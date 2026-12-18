@@ -55,7 +55,12 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
     next();
   });
   app.get('/api/health', (_req, res) =>
-    res.json({ status: 'ok', aiConfigured: !!config.key, version: '1.0.0' }),
+    res.json({
+      status: 'ok',
+      aiConfigured: !!config.key,
+      version: '1.1.0',
+      autoIntervalMs: Math.max(12000, Math.ceil(60000 / config.limit) + 1000),
+    }),
   );
   app.use('/api', (req, res, next) => {
     const origin = req.get('origin');
@@ -67,11 +72,9 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
       process.env.NODE_ENV !== 'production' &&
       /^https?:\/\/(localhost|127\.0\.0\.1):5173$/.test(origin ?? '');
     if (origin && !same && origin !== config.origin && !dev) {
-      res
-        .status(403)
-        .json({
-          error: { code: 'ORIGIN_DENIED', message: 'Hãy mở ứng dụng từ địa chỉ chính thức.' },
-        });
+      res.status(403).json({
+        error: { code: 'ORIGIN_DENIED', message: 'Hãy mở ứng dụng từ địa chỉ chính thức.' },
+      });
       return;
     }
     next();
@@ -85,6 +88,7 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
     message: {
       error: {
         code: 'RATE_LIMIT',
+        retryAfterSeconds: 65,
         message: 'Anh/chị đang phân tích hơi nhanh. Hãy đợi khoảng một phút rồi thử lại.',
       },
     },
@@ -93,25 +97,21 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
   app.post('/api/analyze', limiter, async (req, res) => {
     const parsed = requestSchema.safeParse(req.body);
     if (!parsed.success || !validImage(parsed.data)) {
-      res
-        .status(400)
-        .json({
-          error: {
-            code: 'INVALID_IMAGE',
-            message: 'Khung hình chưa hợp lệ. Hãy chụp hoặc chọn ảnh khác.',
-          },
-        });
+      res.status(400).json({
+        error: {
+          code: 'INVALID_IMAGE',
+          message: 'Khung hình chưa hợp lệ. Hãy chụp hoặc chọn ảnh khác.',
+        },
+      });
       return;
     }
     if (!config.key && !options.provider) {
-      res
-        .status(503)
-        .json({
-          error: {
-            code: 'AI_NOT_CONFIGURED',
-            message: 'Tính năng AI chưa sẵn sàng. Anh/chị vẫn có thể chụp và tải ảnh bình thường.',
-          },
-        });
+      res.status(503).json({
+        error: {
+          code: 'AI_NOT_CONFIGURED',
+          message: 'Tính năng AI chưa sẵn sàng. Anh/chị vẫn có thể chụp và tải ảnh bình thường.',
+        },
+      });
       return;
     }
     const control = new AbortController();
@@ -133,14 +133,12 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
       const raw = await Promise.race([provider(parsed.data, control.signal), abort]);
       const value = analysisSchema.safeParse(raw);
       if (!value.success) {
-        res
-          .status(502)
-          .json({
-            error: {
-              code: 'AI_INVALID_RESPONSE',
-              message: 'AI chưa đưa được gợi ý rõ ràng. Hãy thử phân tích lại.',
-            },
-          });
+        res.status(502).json({
+          error: {
+            code: 'AI_INVALID_RESPONSE',
+            message: 'AI chưa đưa được gợi ý rõ ràng. Hãy thử phân tích lại.',
+          },
+        });
         return;
       }
       if (!res.destroyed)
@@ -155,42 +153,38 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
         (e as { status?: number; code?: number }).status ?? (e as { code?: number }).code,
       );
       if (timedOut)
-        res
-          .status(504)
-          .json({
-            error: {
-              code: 'AI_TIMEOUT',
-              message: 'AI phản hồi lâu hơn dự kiến. Hãy kiểm tra kết nối và thử lại.',
-            },
-          });
+        res.status(504).json({
+          error: {
+            code: 'AI_TIMEOUT',
+            message: 'AI phản hồi lâu hơn dự kiến. Hãy kiểm tra kết nối và thử lại.',
+          },
+        });
       else if (status === 429)
         res
           .status(429)
+          .set('Retry-After', '65')
           .json({
             error: {
               code: 'AI_QUOTA',
+              retryAfterSeconds: 65,
               message:
                 'Dịch vụ AI đã chạm hạn mức. Hãy thử lại sau; camera vẫn hoạt động bình thường.',
             },
           });
       else if ([400, 401, 403, 404].includes(status))
-        res
-          .status(503)
-          .json({
-            error: {
-              code: 'AI_UNAVAILABLE',
-              message: 'Dịch vụ AI hiện chưa khả dụng. Anh/chị có thể tiếp tục chụp ảnh.',
-            },
-          });
+        res.status(503).json({
+          error: {
+            code: 'AI_UNAVAILABLE',
+            message: 'Dịch vụ AI hiện chưa khả dụng. Anh/chị có thể tiếp tục chụp ảnh.',
+          },
+        });
       else
-        res
-          .status(502)
-          .json({
-            error: {
-              code: 'AI_PROVIDER_ERROR',
-              message: 'Chưa kết nối được với AI. Hãy thử lại sau một lát.',
-            },
-          });
+        res.status(502).json({
+          error: {
+            code: 'AI_PROVIDER_ERROR',
+            message: 'Chưa kết nối được với AI. Hãy thử lại sau một lát.',
+          },
+        });
     } finally {
       clearTimeout(timer);
       res.off('close', close);
@@ -214,17 +208,15 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
     app.get(/.*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   }
   const errors: ErrorRequestHandler = (e, _req, res, _next) =>
-    res
-      .status(e?.type === 'entity.too.large' ? 413 : 400)
-      .json({
-        error: {
-          code: e?.type === 'entity.too.large' ? 'IMAGE_TOO_LARGE' : 'BAD_REQUEST',
-          message:
-            e?.type === 'entity.too.large'
-              ? 'Ảnh gửi lên quá lớn. Hãy chọn ảnh nhỏ hơn.'
-              : 'Dữ liệu chưa hợp lệ. Hãy tải lại trang.',
-        },
-      });
+    res.status(e?.type === 'entity.too.large' ? 413 : 400).json({
+      error: {
+        code: e?.type === 'entity.too.large' ? 'IMAGE_TOO_LARGE' : 'BAD_REQUEST',
+        message:
+          e?.type === 'entity.too.large'
+            ? 'Ảnh gửi lên quá lớn. Hãy chọn ảnh nhỏ hơn.'
+            : 'Dữ liệu chưa hợp lệ. Hãy tải lại trang.',
+      },
+    });
   app.use(errors);
   return app;
 }

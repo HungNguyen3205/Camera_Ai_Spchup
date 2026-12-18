@@ -6,7 +6,10 @@ export function geminiProvider(key: string, model: string, timeout: number): Pro
   let ai: GoogleGenAI | undefined;
   return async (r, signal) => {
     ai ??= new GoogleGenAI({ apiKey: key });
-    const preset = presetOptions[r.mode].find((p) => p.value === r.preset)!.label;
+    const preset =
+      Object.values(presetOptions)
+        .flat()
+        .find((p) => p.value === r.preset)?.label ?? 'Tự động';
     const result = await ai.models.generateContent({
       model,
       contents: [
@@ -14,7 +17,7 @@ export function geminiProvider(key: string, model: string, timeout: number): Pro
           role: 'user',
           parts: [
             {
-              text: `Chế độ: ${r.mode === 'portrait' ? 'Chụp người' : 'Phong cảnh'}. Kiểu ảnh: ${preset}. Ảnh ${r.width}x${r.height}. Hãy hướng dẫn cho khung hình này.`,
+              text: `Tự nhận diện nội dung thật của ảnh ${r.width}x${r.height}, không yêu cầu người dùng chọn kiểu chụp. Sở thích tham khảo: ${preset}. Chọn bố cục phù hợp và một điều chỉnh dễ làm cho khung hình này.`,
             },
             { inlineData: { mimeType: r.mimeType, data: r.imageBase64 } },
           ],

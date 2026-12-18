@@ -42,6 +42,10 @@ import { Modal } from './components/Modal';
 import { AnalysisPanel } from './components/AnalysisPanel';
 import { useCamera } from './hooks/useCamera';
 import { useAnalysis } from './hooks/useAnalysis';
+import { useLiveComposition } from './hooks/useLiveComposition';
+import { CompositionOverlay } from './components/CompositionOverlay';
+import { CompositionPicker } from './components/CompositionPicker';
+import { compositions, compositionIds, type CompositionId } from '../shared/compositions';
 import { ratios, type Ratio } from './lib/geometry';
 import {
   analysisFrame,
@@ -63,9 +67,23 @@ type InstallEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: string }>;
 };
+const liveConsentGiven = () => {
+  try {
+    return localStorage.getItem('goc-dep-live-consent-v1') === 'yes';
+  } catch {
+    return false;
+  }
+};
+const livePreference = () => {
+  try {
+    return liveConsentGiven() && localStorage.getItem('goc-dep-live-enabled-v1') !== 'no';
+  } catch {
+    return false;
+  }
+};
 const consentGiven = () => {
   try {
-    return localStorage.getItem('goc-dep-consent-v1') === 'yes';
+    return liveConsentGiven() || localStorage.getItem('goc-dep-consent-v1') === 'yes';
   } catch {
     return false;
   }
@@ -74,9 +92,9 @@ const consentGiven = () => {
 export default function App() {
   const [screen, setScreen] = useState<'home' | 'camera' | 'photo'>('home'),
     [prefs, setPrefs] = useState<Preferences>({
-      mode: 'landscape',
-      preset: 'nature',
-      ratio: '4:3',
+      mode: 'auto',
+      preset: 'auto',
+      ratio: '3:4',
       grid: true,
       facing: 'environment',
     }),
@@ -88,6 +106,7 @@ export default function App() {
     [uploadBusy, setUploadBusy] = useState(false),
     [online, setOnline] = useState(navigator.onLine),
     [aiReady, setAiReady] = useState<boolean | null>(null),
+    [aiInterval, setAiInterval] = useState(12000),
     [install, setInstall] = useState<InstallEvent | null>(null),
     [update, setUpdate] = useState<ServiceWorkerRegistration | null>(null);
   const fileInput = useRef<HTMLInputElement>(null),
@@ -128,7 +147,10 @@ export default function App() {
     if (online)
       fetch('/api/health', { signal: c.signal })
         .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .then((r) => setAiReady(r.aiConfigured === true))
+        .then((r) => {
+          setAiReady(r.aiConfigured === true);
+          setAiInterval(Math.max(12000, Number(r.autoIntervalMs) || 12000));
+        })
         .catch(() => setAiReady(false));
     return () => c.abort();
   }, [online]);
@@ -185,7 +207,7 @@ export default function App() {
       ...p,
       mode,
       preset: presetOptions[mode][0].value,
-      ratio: mode === 'portrait' ? '3:4' : '4:3',
+      ratio: mode === 'landscape' ? '4:3' : '3:4',
     }));
   return (
     <div
@@ -303,7 +325,7 @@ export default function App() {
                 Cho những tấm ảnh tự nhiên hơn, ngay từ lúc chụp.
               </p>
               <div className="mode-selector">
-                {(['portrait', 'landscape'] as Mode[]).map((m) => (
+                {(['auto', 'portrait', 'landscape'] as Mode[]).map((m) => (
                   <button
                     key={m}
                     className={`mode-card ${prefs.mode === m ? 'selected' : ''}`}
@@ -311,12 +333,24 @@ export default function App() {
                     onClick={() => setHomeMode(m)}
                   >
                     <span className="mode-card-icon">
-                      {m === 'portrait' ? <UserRound size={22} /> : <Mountain size={22} />}
+                      {m === 'auto' ? (
+                        <Sparkles size={22} />
+                      ) : m === 'portrait' ? (
+                        <UserRound size={22} />
+                      ) : (
+                        <Mountain size={22} />
+                      )}
                     </span>
                     <span>
-                      <strong>{m === 'portrait' ? 'Chụp người' : 'Phong cảnh'}</strong>
+                      <strong>
+                        {m === 'auto' ? 'Tự động' : m === 'portrait' ? 'Chụp người' : 'Phong cảnh'}
+                      </strong>
                       <small>
-                        {m === 'portrait' ? 'Giữ trọn nét tự nhiên' : 'Kể chuyện bằng góc nhìn'}
+                        {m === 'auto'
+                          ? 'Đưa máy lên, tìm góc đẹp'
+                          : m === 'portrait'
+                            ? 'Nét tự nhiên'
+                            : 'Cân cảnh & ánh sáng'}
                       </small>
                     </span>
                     <i className="mode-check">{prefs.mode === m && <Check size={12} />}</i>
@@ -336,7 +370,7 @@ export default function App() {
               </div>
               <p className="hero-footnote">
                 <ShieldCheck size={14} />
-                Chỉ gửi ảnh đến AI khi bạn chủ động chọn.
+                Tự gợi ý bố cục. Bạn chọn khi nào bật AI trực tiếp.
               </p>
             </div>
             <div className="hero-visual">
@@ -409,7 +443,7 @@ export default function App() {
             </div>
             {[
               ['01', 'Mở camera', 'Tìm điều bạn muốn giữ lại'],
-              ['02', 'Nhận một gợi ý', 'Chỉnh góc, ánh sáng, bố cục'],
+              ['02', 'Bố cục hiện ngay', 'AI tự nhận người và cảnh'],
               ['03', 'Chụp theo cách của bạn', 'Góc đẹp, khoảnh khắc thật'],
             ].map(([n, t, d]) => (
               <div key={n}>
@@ -447,6 +481,7 @@ export default function App() {
           }}
           online={online}
           aiReady={aiReady}
+          aiInterval={aiInterval}
           notify={notify}
         />
       )}
@@ -535,17 +570,17 @@ export default function App() {
                   [
                     '01',
                     'Chọn điều bạn muốn chụp',
-                    'Chọn Người hoặc Phong cảnh, mở camera và cho phép truy cập.',
+                    'Mở camera, cho phép truy cập. Chế độ Tự động nhận cả người và cảnh.',
                   ],
                   [
                     '02',
                     'Nhận một điều nên chỉnh',
-                    'Bấm AI gợi ý. Một ảnh của khung ngắm được gửi đến Gemini.',
+                    'Các đường bố cục hiện ngay. Đồng ý bật AI trực tiếp một lần để tự cập nhật gợi ý.',
                   ],
                   [
                     '03',
                     'Chỉnh góc rồi chụp',
-                    'Gợi ý thuộc ảnh đã gửi. Khi dịch máy, bấm Phân tích lại để xem khung mới.',
+                    'Giữ máy một nhịp; gợi ý tự đổi theo cảnh. Chạm một khung khác trong bộ 12 bố cục để thử.',
                   ],
                 ].map(([n, t, d]) => (
                   <div className="guide-step" key={n}>
@@ -575,9 +610,11 @@ export default function App() {
               <>
                 <p>Camera chỉ mở sau khi bạn chọn. Ứng dụng không xin quyền micro hoặc vị trí.</p>
                 <p>
-                  Chỉ khi bấm AI gợi ý, ảnh mới được gửi đến Gemini. Máy chủ ứng dụng không lưu ảnh
-                  hoặc ghi nội dung ảnh vào log. Việc Google xử lý dữ liệu phụ thuộc điều khoản và
-                  gói API được dùng.
+                  Khi bật AI trực tiếp, ảnh khung ngắm được tự gửi định kỳ đến Gemini lúc máy ổn
+                  định (mặc định không nhanh hơn 12 giây/lần, có bỏ qua cảnh không đổi). Ảnh chọn từ
+                  máy chỉ gửi khi bấm AI gợi ý. Bạn có thể tạm dừng AI bất cứ lúc nào. Máy chủ ứng
+                  dụng không lưu ảnh hoặc ghi nội dung ảnh vào log. Việc Google xử lý dữ liệu phụ
+                  thuộc điều khoản và gói API được dùng.
                 </p>
                 <p>
                   Ảnh chụp giữ tạm trên thiết bị đến khi tải/chia sẻ. Đóng trang có thể mất ảnh chưa
@@ -589,8 +626,11 @@ export default function App() {
                   onClick={() => {
                     try {
                       localStorage.removeItem('goc-dep-consent-v1');
+                      localStorage.removeItem('goc-dep-live-consent-v1');
+                      localStorage.removeItem('goc-dep-live-enabled-v1');
                     } catch {}
                     notify('Lần phân tích tiếp theo sẽ hỏi lại quyền gửi ảnh.');
+                    setScreen('home');
                     setHelp(null);
                   }}
                 >
@@ -650,6 +690,7 @@ type WorkspaceProps = {
   onView: (p: Photo) => void;
   online: boolean;
   aiReady: boolean | null;
+  aiInterval: number;
   notify: (s: string) => void;
 };
 function Workspace({
@@ -664,18 +705,96 @@ function Workspace({
   onView,
   online,
   aiReady,
+  aiInterval,
   notify,
 }: WorkspaceProps) {
   const [sheet, setSheet] = useState(false),
     [settings, setSettings] = useState(false),
-    [consent, setConsent] = useState(false),
+    [consent, setConsent] = useState<'manual' | 'live' | null>(null),
+    [liveEnabled, setLiveEnabled] = useState(livePreference),
+    [gallery, setGallery] = useState(false),
+    [pinned, setPinned] = useState<CompositionId | null>(null),
+    [flipped, setFlipped] = useState(false),
     [shooting, setShooting] = useState(false),
     [flash, setFlash] = useState(false);
+  const consentAsked = useRef(false);
   const operation = useRef(0),
     ai = useAnalysis(),
     camera = useCamera(p.facing, !source, ai.reset);
   const canCapture = !!source || camera.status === 'ready',
     canAnalyze = canCapture && online && !shooting && !ai.busy;
+  const live = useLiveComposition({
+    videoRef: camera.videoRef,
+    source,
+    ready: canCapture,
+    ratio: p.ratio,
+    mirror: camera.mirror,
+    enabled: liveEnabled,
+    online,
+    configured: aiReady,
+    interval: aiInterval,
+    paused: shooting || settings || gallery || !!consent,
+    ai,
+  });
+  useEffect(() => {
+    if (
+      canCapture &&
+      !source &&
+      online &&
+      aiReady &&
+      !consentAsked.current &&
+      !liveConsentGiven()
+    ) {
+      consentAsked.current = true;
+      setConsent('live');
+    }
+  }, [canCapture, source, online, aiReady]);
+  const currentResult = source ? ai.result : live.cloudResult;
+  const suggested = currentResult?.composition?.kind ?? live.sample?.suggested ?? 'thirds';
+  const selected = pinned ?? suggested;
+  const alternatives =
+    currentResult?.composition?.alternatives ??
+    (['thirds', 'diagonal', 'frame'] as CompositionId[]);
+  const liveInstruction = pinned
+    ? compositions[selected].tip
+    : live.sample && (!live.sample.usable || live.sample.motion > 0.08)
+      ? live.sample.instruction
+      : (currentResult?.primaryTip?.instruction ??
+        currentResult?.summary ??
+        live.sample?.instruction ??
+        'Hướng máy vào cảnh bạn muốn chụp.');
+  const liveReason = pinned
+    ? compositions[selected].tip
+    : (currentResult?.composition?.reason ?? live.sample?.reason ?? compositions[selected].tip);
+  const liveStatus = source
+    ? 'BỐ CỤC CHO ẢNH ĐÃ CHỌN'
+    : !liveEnabled || !online || !aiReady
+      ? 'GỢI Ý NHANH TRÊN MÁY'
+      : live.phase === 'thinking'
+        ? 'AI ĐANG NHẬN CẢNH'
+        : live.phase === 'steady'
+          ? 'GIỮ MÁY MỘT NHỊP'
+          : live.phase === 'cooldown'
+            ? `AI TẠM NGHỈ · ${live.remaining}s`
+            : live.phase === 'blocked'
+              ? 'AI ĐANG TẠM DỪNG'
+              : currentResult
+                ? 'AI VỪA GỢI Ý · TỰ CẬP NHẬT'
+                : 'ĐANG TÌM BỐ CỤC';
+  const toggleLive = () => {
+    if (liveEnabled) {
+      setLiveEnabled(false);
+      ai.reset();
+      try {
+        localStorage.setItem('goc-dep-live-enabled-v1', 'no');
+      } catch {}
+    } else if (liveConsentGiven()) {
+      setLiveEnabled(true);
+      try {
+        localStorage.setItem('goc-dep-live-enabled-v1', 'yes');
+      } catch {}
+    } else setConsent('live');
+  };
   useEffect(() => {
     operation.current++;
     ai.reset();
@@ -707,7 +826,7 @@ function Workspace({
   const request = () => {
     if (!canAnalyze) return;
     if (!consentGiven()) {
-      setConsent(true);
+      setConsent('manual');
       return;
     }
     run();
@@ -743,8 +862,36 @@ function Workspace({
     if (p.mode !== mode) setPrefs({ ...p, mode, preset: presetOptions[mode][0].value });
   };
   const panel = { ...ai, mode: p.mode, onAnalyze: request, canAnalyze };
+  const coachPanel = (
+    <div className="live-coach-panel">
+      <span className="panel-eyebrow">
+        <Sparkles size={16} /> {source ? 'BỐ CỤC THAM KHẢO' : 'BẠN CỨ ĐƯA MÁY LÊN'}
+      </span>
+      <h2>{compositions[selected].name}</h2>
+      <div className="coach-preview">
+        <CompositionOverlay kind={selected} ratio={ratios[p.ratio]} flipped={flipped} preview />
+      </div>
+      <p className="coach-instruction">{liveInstruction}</p>
+      <p>{liveReason}</p>
+      <button className="secondary-button full" onClick={() => setGallery(true)}>
+        <Grid3X3 size={17} /> Khám phá 12 bố cục
+      </button>
+      {ai.error && (
+        <p className="coach-error" role="status">
+          {ai.error} {live.phase === 'cooldown' ? `Tự thử lại sau ${live.remaining} giây.` : ''}
+        </p>
+      )}
+      <div className="coach-status">
+        <i className="live-dot" />
+        {liveStatus}
+      </div>
+      <small>
+        Đường hướng dẫn giúp bạn căn ảnh. Bạn có thể thử nhiều bố cục cho cùng một cảnh.
+      </small>
+    </div>
+  );
   return (
-    <main className="workspace">
+    <main className="workspace live-workspace">
       <div className="workspace-heading">
         <button className="text-button" onClick={onBack}>
           <ArrowLeft size={17} />
@@ -764,8 +911,17 @@ function Workspace({
       </div>
       <div className="camera-layout">
         <aside className="camera-sidebar">
-          <span className="small-label">BẠN MUỐN CHỤP GÌ?</span>
+          <span className="small-label">CẢ NGƯỜI & CẢNH, TỰ ĐỘNG</span>
           <div className="workspace-modes">
+            <button
+              className={p.mode === 'auto' ? 'active' : ''}
+              aria-pressed={p.mode === 'auto'}
+              onClick={() => modeChange('auto')}
+            >
+              <Sparkles size={19} />
+              Tự động
+              <ChevronDown size={14} />
+            </button>
             <button
               className={p.mode === 'portrait' ? 'active' : ''}
               aria-pressed={p.mode === 'portrait'}
@@ -785,7 +941,7 @@ function Workspace({
               <ChevronDown size={14} />
             </button>
           </div>
-          <label className="mobile-preset">
+          <label className={`mobile-preset ${p.mode === 'auto' ? 'auto-preset' : ''}`}>
             <span className="sr-only">Kiểu ảnh</span>
             <select
               value={p.preset}
@@ -912,12 +1068,17 @@ function Workspace({
                 </div>
               )}
               {canCapture && p.grid && (
-                <div className="composition-grid" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </div>
+                <CompositionOverlay kind={selected} ratio={ratios[p.ratio]} flipped={flipped} />
+              )}
+              {canCapture && (
+                <span className="live-frame-badge">
+                  <i className="live-dot" />
+                  {pinned
+                    ? 'TỰ CHỌN'
+                    : currentResult?.composition
+                      ? 'AI GỢI Ý'
+                      : 'THỬ BỐ CỤC'} · {compositions[selected].name}
+                </span>
               )}
               <div className="frame-corners" aria-hidden="true">
                 <i />
@@ -933,6 +1094,16 @@ function Workspace({
               {flash && <div className="shutter-flash" />}
             </div>
           </div>
+          <CompositionPicker
+            selected={selected}
+            suggestions={[suggested, ...alternatives]}
+            pinned={!!pinned}
+            onSelect={setPinned}
+            onAuto={() => setPinned(null)}
+            onGallery={() => setGallery(true)}
+            flipped={flipped}
+            onFlip={() => setFlipped((v) => !v)}
+          />
           <button
             className={`mobile-tip ${ai.error ? 'has-error' : ''}`}
             onClick={() => setSheet(true)}
@@ -940,22 +1111,8 @@ function Workspace({
           >
             {ai.busy ? <LoaderCircle className="spin" size={18} /> : <Sparkles size={18} />}
             <span>
-              <small>
-                {ai.busy
-                  ? 'AI ĐANG QUAN SÁT'
-                  : ai.result
-                    ? 'GỢI Ý TỪ ẢNH VỪA PHÂN TÍCH'
-                    : 'MỘT GỢI Ý CHO GÓC NHÌN CỦA BẠN'}
-              </small>
-              <strong>
-                {ai.busy
-                  ? 'Đang xem bố cục…'
-                  : ai.error
-                    ? 'Chưa nhận được gợi ý — chạm để xem'
-                    : (ai.result?.primaryTip?.instruction ??
-                      ai.result?.summary ??
-                      'Chạm AI gợi ý để bắt đầu')}
-              </strong>
+              <small>{liveStatus}</small>
+              <strong>{liveInstruction}</strong>
             </span>
             <ChevronDown size={16} />
           </button>
@@ -994,24 +1151,39 @@ function Workspace({
               <small>{source ? 'Camera' : 'Đổi camera'}</small>
             </div>
           </div>
-          <button
-            className="primary-button analyze-button"
-            disabled={!canAnalyze}
-            onClick={request}
-          >
-            {ai.busy ? <LoaderCircle className="spin" size={19} /> : <Sparkles size={19} />}{' '}
-            {ai.busy ? 'Đang xem bố cục…' : ai.result ? 'Phân tích lại' : 'AI gợi ý'}
-            <ArrowRight size={17} />
-          </button>
+          {source ? (
+            <button
+              className="primary-button analyze-button"
+              disabled={!canAnalyze}
+              onClick={request}
+            >
+              {ai.busy ? <LoaderCircle className="spin" size={19} /> : <Sparkles size={19} />}
+              {ai.busy ? 'Đang xem bố cục…' : ai.result ? 'Phân tích lại' : 'AI gợi ý'}
+              <ArrowRight size={17} />
+            </button>
+          ) : (
+            <button
+              className={`primary-button analyze-button live-toggle ${liveEnabled ? 'live-active' : ''}`}
+              aria-pressed={liveEnabled}
+              disabled={!canCapture || !online || aiReady === false}
+              onClick={toggleLive}
+            >
+              <Sparkles size={18} />
+              {liveEnabled ? 'AI trực tiếp đang bật' : 'Bật AI trực tiếp'}
+              <span className={`toggle ${liveEnabled ? 'on' : ''}`} />
+            </button>
+          )}
           <p className="capture-note">
             <ShieldCheck size={12} />
-            {online
-              ? 'Chỉ gửi một khung hình khi bạn chạm AI gợi ý.'
-              : 'AI cần mạng; bạn vẫn có thể chụp ảnh.'}
+            {source
+              ? 'Chỉ gửi ảnh khi bạn chạm AI gợi ý.'
+              : liveEnabled && online && aiReady
+                ? 'Tự nhận cảnh khi giữ máy ổn định. Chạm để tạm dừng AI.'
+                : 'Các khung bố cục vẫn dùng được khi AI tạm dừng.'}
           </p>
         </section>
         <aside className="desktop-analysis">
-          <AnalysisPanel {...panel} />
+          {source ? <AnalysisPanel {...panel} /> : coachPanel}
         </aside>
       </div>
       {sheet && (
@@ -1020,7 +1192,46 @@ function Workspace({
           className="analysis-sheet"
           onClose={() => setSheet(false)}
         >
-          <AnalysisPanel {...panel} />
+          {source ? <AnalysisPanel {...panel} /> : coachPanel}
+        </Modal>
+      )}
+      {gallery && (
+        <Modal
+          title="Một cảnh, nhiều góc đẹp"
+          className="composition-gallery-modal"
+          onClose={() => setGallery(false)}
+        >
+          <p className="gallery-intro">
+            Chọn khung để thử ngay trên camera. Đây là đường căn bố cục, không cần ép cảnh khớp hoàn
+            toàn.
+          </p>
+          <div className="composition-gallery">
+            {compositionIds.map((id) => (
+              <button
+                key={id}
+                aria-pressed={selected === id}
+                className={selected === id ? 'selected' : ''}
+                onClick={() => {
+                  setPinned(id);
+                  setGallery(false);
+                }}
+              >
+                <div>
+                  <CompositionOverlay kind={id} preview />
+                </div>
+                <strong>{compositions[id].name}</strong>
+              </button>
+            ))}
+          </div>
+          <button
+            className="secondary-button full"
+            onClick={() => {
+              setPinned(null);
+              setGallery(false);
+            }}
+          >
+            Để ứng dụng tự gợi ý<Sparkles size={16} />
+          </button>
         </Modal>
       )}
       {settings && (
@@ -1063,34 +1274,59 @@ function Workspace({
         </Modal>
       )}
       {consent && (
-        <Modal title="Cho AI nhìn khung hình này?" onClose={() => setConsent(false)}>
+        <Modal
+          title={consent === 'live' ? 'Để AI đồng hành khi chụp?' : 'Cho AI nhìn khung hình này?'}
+          onClose={() => setConsent(null)}
+        >
           <div className="prose">
             <div className="consent-icon">
               <ShieldCheck size={32} />
             </div>
             <p>
-              Một ảnh của khung hình hiện tại sẽ được gửi đến <strong>Google Gemini</strong> để phân
-              tích bố cục và ánh sáng.
+              {consent === 'live' ? (
+                <>
+                  AI sẽ tự nhận cảnh và chọn bố cục khi bạn giữ máy ổn định. Một ảnh khung ngắm được
+                  gửi định kỳ đến <strong>Google Gemini</strong>, mặc định không nhanh hơn 12
+                  giây/lần và bỏ qua khi cảnh không đổi.
+                </>
+              ) : (
+                <>
+                  Một ảnh của khung hình hiện tại sẽ được gửi đến <strong>Google Gemini</strong> để
+                  gợi ý bố cục.
+                </>
+              )}
             </p>
             <p>
               Máy chủ ứng dụng không lưu ảnh. Việc xử lý dữ liệu của Gemini phụ thuộc điều khoản
-              Google và gói API đang dùng.
+              Google và gói API đang dùng; gửi ảnh có thể dùng quota hoặc phát sinh phí theo gói.
             </p>
-            <p>Trình duyệt ghi nhớ lựa chọn này. Bạn vẫn chủ động bấm trước mỗi lần gửi.</p>
+            <p>
+              {consent === 'live'
+                ? 'Bạn có thể tạm dừng bất cứ lúc nào. Ứng dụng dừng gửi khi rời trang hoặc tắt camera. Các đường bố cục vẫn dùng được khi không bật AI.'
+                : 'Ảnh chọn từ thiết bị chỉ gửi khi bạn bấm AI gợi ý.'}
+            </p>
             <button
               className="primary-button full"
               onClick={() => {
                 try {
-                  localStorage.setItem('goc-dep-consent-v1', 'yes');
+                  localStorage.setItem(
+                    consent === 'live' ? 'goc-dep-live-consent-v1' : 'goc-dep-consent-v1',
+                    'yes',
+                  );
                 } catch {}
-                setConsent(false);
-                run();
+                if (consent === 'live') {
+                  setLiveEnabled(true);
+                  try {
+                    localStorage.setItem('goc-dep-live-enabled-v1', 'yes');
+                  } catch {}
+                } else run();
+                setConsent(null);
               }}
             >
               <Sparkles size={18} />
-              Đồng ý, phân tích ảnh
+              {consent === 'live' ? 'Đồng ý, bật AI trực tiếp' : 'Đồng ý, phân tích ảnh'}
             </button>
-            <button className="text-button full" onClick={() => setConsent(false)}>
+            <button className="text-button full" onClick={() => setConsent(null)}>
               Để sau, tôi tự chụp
             </button>
           </div>

@@ -59,7 +59,7 @@ describe('API, provider giả lập không tiêu quota', () => {
     expect(r.body.analysis).toBeUndefined();
     expect((await request(a).get('/api/health')).body.aiConfigured).toBe(false);
   });
-  it('không gửi ảnh sai kích thước, dữ liệu giả, preset sai đến model', async () => {
+  it('không gửi ảnh sai kích thước, dữ liệu giả, preset không tồn tại đến model', async () => {
     const p = vi.fn<Provider>(async () => value),
       a = app(p);
     await request(a)
@@ -72,9 +72,39 @@ describe('API, provider giả lập không tiêu quota', () => {
       .expect(400);
     await request(a)
       .post('/api/analyze')
-      .send({ ...body, mode: 'portrait' })
+      .send({ ...body, preset: 'invalid-preset' })
       .expect(400);
     expect(p).not.toHaveBeenCalled();
+  });
+  it('tự nhận cảnh và không chặn khi sở thích chụp khác ảnh', async () => {
+    const p = vi.fn<Provider>(async () => ({
+      ...value,
+      composition: {
+        kind: 'diagonal',
+        reason: 'Đường nét chéo dẫn mắt.',
+        alternatives: ['thirds'],
+      },
+    }));
+    const a = app(p);
+    await request(a)
+      .post('/api/analyze')
+      .send({ ...body, mode: 'auto', preset: 'auto' })
+      .expect(200);
+    const r = await request(a)
+      .post('/api/analyze')
+      .send({ ...body, mode: 'portrait', preset: 'nature' })
+      .expect(200);
+    expect(r.body.analysis.composition.kind).toBe('diagonal');
+    expect(p).toHaveBeenCalledTimes(2);
+  });
+  it('cấp nhịp tự phân tích phù hợp giới hạn server và thời gian nghỉ khi hết quota', async () => {
+    const a = app(async () => value, { limit: 2 });
+    const h = await request(a).get('/api/health').expect(200);
+    expect(h.body.autoIntervalMs).toBe(31000);
+    await request(a).post('/api/analyze').send(body).expect(200);
+    await request(a).post('/api/analyze').send(body).expect(200);
+    const r = await request(a).post('/api/analyze').send(body).expect(429);
+    expect(r.body.error.retryAfterSeconds).toBeGreaterThanOrEqual(60);
   });
   it('chặn origin khác, JSON lỗi và request quá lớn', async () => {
     const a = app(async () => value);

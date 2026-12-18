@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { AnalysisResult, Mode } from '../../shared/schema';
 import type { Frame } from '../lib/images';
+import { CompositionOverlay } from './CompositionOverlay';
 export type PanelProps = {
   result: AnalysisResult | null;
   frame: Frame | null;
@@ -83,6 +84,12 @@ export function AnalysisPanel(p: PanelProps) {
                 }}
               >
                 <img src={frame.dataUrl} alt="Khung hình đã gửi AI phân tích" />
+                {r.composition && (
+                  <CompositionOverlay
+                    kind={r.composition.kind}
+                    ratio={frame.width / frame.height}
+                  />
+                )}
                 {r.overlay?.type === 'horizon' && (
                   <span className="horizon-marker" style={{ top: `${r.overlay.y * 100}%` }} />
                 )}

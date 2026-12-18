@@ -4,67 +4,83 @@
   "physicalAndroidTested": false,
   "checks": [
     {
-      "name": "Trang đầu 1440×1000 không tràn ngang",
+      "name": "Trang đầu 1440×1000: chế độ Tự động và không tràn ngang",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 320×740 không tràn ngang",
+      "name": "Trang đầu 320×740: chế độ Tự động và không tràn ngang",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 360×800 không tràn ngang",
+      "name": "Trang đầu 360×800: chế độ Tự động và không tràn ngang",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 390×844 không tràn ngang",
+      "name": "Trang đầu 390×844: chế độ Tự động và không tràn ngang",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 412×915 không tràn ngang",
+      "name": "Trang đầu 412×915: chế độ Tự động và không tràn ngang",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 844×390 không tràn ngang",
+      "name": "Trang đầu 844×390: chế độ Tự động và không tràn ngang",
       "status": "passed"
     },
     {
-      "name": "Camera mô phỏng mở được, không xin micro",
+      "name": "Chọn ảnh có bố cục ngay, không mở camera hoặc tự gửi ảnh",
       "status": "passed"
     },
     {
-      "name": "Đổi camera trước và lật gương preview",
+      "name": "Camera nhỏ 320–390px giữ nút chụp/AI trong màn hình",
       "status": "passed"
     },
     {
-      "name": "Dừng track khi trang ẩn, chủ động mở lại",
+      "name": "12 mẫu có thể chọn và lật hướng trực tiếp trên khung ảnh",
       "status": "passed"
     },
     {
-      "name": "Thiếu key báo lỗi thật, camera vẫn chụp được",
+      "name": "Ảnh tĩnh tự nhận cảnh, dùng bố cục Gemini trả về và nén đúng kích thước",
       "status": "passed"
     },
     {
-      "name": "Chụp và tải JPEG thật đúng tỷ lệ 4:3",
+      "name": "Cả 4 tỷ lệ xuất JPEG đúng crop; nút chụp/AI trong tầm nhìn trên mobile",
       "status": "passed"
     },
     {
-      "name": "Chọn ảnh không mở camera hoặc tự gọi AI",
+      "name": "Camera xoay ngang cùng bộ bố cục không tràn",
       "status": "passed"
     },
     {
-      "name": "AI mock đúng schema, ảnh nén và tọa độ khớp khung",
+      "name": "Thiếu key vẫn có camera và bố cục trực tiếp; không xin micro",
       "status": "passed"
     },
     {
-      "name": "Crop 3:4, 9:16, 1:1 đúng ảnh xuất; nút chụp/AI trong tầm nhìn",
+      "name": "Đổi camera, lật gương, rời trang dừng track và mở lại được",
       "status": "passed"
     },
     {
-      "name": "Camera xoay ngang không tràn",
+      "name": "Đồng ý cũ không thay thế quyền gửi ảnh tự động: chưa đồng ý không gọi API",
       "status": "passed"
     },
     {
-      "name": "Bỏ kết quả cũ sau khi đổi chế độ",
+      "name": "Mở camera là tự nhận cảnh sau một lần đồng ý, không bấm phân tích từng ảnh",
+      "status": "passed"
+    },
+    {
+      "name": "Lia sang cảnh khác tự bỏ gợi ý cũ, trả về bố cục nhanh trên máy",
+      "status": "passed"
+    },
+    {
+      "name": "Tự cập nhật cảnh mới đúng nhịp ≥12s, hết quota thì nghỉ thay vì gọi dồn",
+      "status": "passed"
+    },
+    {
+      "name": "Tạm dừng AI vẫn chụp được và giữ trạng thái tạm dừng sau Chụp tiếp",
+      "status": "passed"
+    },
+    {
+      "name": "Phản hồi Gemini trễ của cảnh cũ bị loại, không vẽ lên cảnh mới",
       "status": "passed"
     },
     {
@@ -72,7 +88,7 @@
       "status": "passed"
     },
     {
-      "name": "PWA mở lại offline, không cache API/ảnh riêng tư",
+      "name": "PWA mở lại offline; không cache API hoặc ảnh riêng tư",
       "status": "passed"
     },
     {
