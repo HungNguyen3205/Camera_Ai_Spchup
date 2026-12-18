@@ -3006,3 +3006,95 @@ figure {
   width: calc(100% - 40px);
   margin: 0 20px;
 }
+
+.instant-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  color: #c2f1c5;
+}
+.instant-subject {
+  position: absolute;
+  border: 1px dashed #c2f1c58c;
+  border-radius: 8px;
+  transition:
+    left 0.1s linear,
+    top 0.1s linear,
+    width 0.1s linear,
+    height 0.1s linear;
+}
+.instant-subject > span {
+  position: absolute;
+  left: 3px;
+  bottom: -18px;
+  font-size: 7px;
+  line-height: 1.5;
+  white-space: nowrap;
+  padding: 2px 5px;
+  color: #dcefd3;
+  border-radius: 3px;
+  background: #0f2119bc;
+}
+.instant-target {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid #ffd18e;
+  box-shadow:
+    0 0 0 5px #ffd18e20,
+    0 2px 8px #0005;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+}
+.instant-target > i {
+  position: absolute;
+  width: 9px;
+  height: 1px;
+  background: #ffd18e;
+}
+.instant-target > i:last-child {
+  transform: rotate(90deg);
+}
+.instant-overlay.is-aligned .instant-subject {
+  border-color: #a8edab;
+  border-style: solid;
+}
+.instant-overlay.is-aligned .instant-target {
+  border-color: #c0f6b8;
+  box-shadow: 0 0 0 6px #c0f6b820;
+}
+.instant-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.instant-path path {
+  fill: none;
+  stroke: #ffe1aa99;
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.cloud-insight {
+  margin-top: 20px;
+  border-top: 1px solid #b9c6a825;
+  padding-top: 17px;
+}
+.cloud-insight > small {
+  color: #e4b77c;
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+.cloud-insight p {
+  color: #b9c5ae;
+}
+.cloud-insight .text-button {
+  font-size: 11px;
+  min-height: 40px;
+  text-align: left;
+}

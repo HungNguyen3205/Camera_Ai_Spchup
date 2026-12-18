@@ -18,6 +18,12 @@ const assets = [
 ];
 const template = fs.readFileSync('public/sw.js', 'utf8'),
   digest = crypto.createHash('sha256').update(template);
+const visionAssets = walk(path.join(dist, 'vision')).map(
+  (file) => '/' + path.relative(dist, file).replaceAll(path.sep, '/'),
+);
+const visionDigest = crypto.createHash('sha256');
+for (const asset of visionAssets.toSorted())
+  visionDigest.update(asset).update(fs.readFileSync(path.join(dist, asset.slice(1))));
 for (const asset of assets.toSorted())
   digest
     .update(asset)
@@ -31,6 +37,8 @@ fs.writeFileSync(
   path.join(dist, 'sw.js'),
   template
     .replace('__BUILD_CACHE__', `goc-dep-${version}`)
-    .replace('__PRECACHE_ASSETS__', JSON.stringify(assets)),
+    .replace('__PRECACHE_ASSETS__', JSON.stringify(assets))
+    .replace('__VISION_CACHE__', `goc-dep-vision-${visionDigest.digest('hex').slice(0, 12)}`)
+    .replace('__VISION_ASSETS__', JSON.stringify(visionAssets)),
 );
 console.info(`PWA: ${assets.length} tài nguyên giao diện, phiên bản ${version}.`);

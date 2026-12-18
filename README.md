@@ -14,19 +14,28 @@
 
 Blueprint chọn Render Free nếu tài khoản còn đủ điều kiện; kiểm tra chính sách gói trước khi xác nhận. Hosting và quota Gemini có thể phát sinh phí khi vượt hạn mức; không bảo đảm miễn phí vô hạn. **GitHub Pages không chạy được backend bảo vệ API key của dự án này.**
 
-## Gợi ý bố cục trực tiếp
+## Nhận hình và gợi ý ngay trên thiết bị
 
-1. Mở camera trong chế độ **Tự động** mặc định; không cần chọn đúng Người/Phong cảnh hay kiểu ảnh.
-2. Đường căn bố cục hiện ngay trên khung ngắm. Ứng dụng dùng phép phân tích độ sáng/cạnh tương phản nhỏ ngay trên thiết bị, khoảng 4 lần/giây, để gợi ý nhanh. Phần này không nhận dạng danh tính, đồ vật hay theo dõi người.
-3. Đồng ý **Bật AI trực tiếp** một lần để Gemini tự nhận cảnh và chọn bố cục khi máy đủ ổn định. Quyền gửi ảnh từng lần ở phiên bản cũ không được dùng thay cho quyền gửi tự động mới.
-4. Chạm một bố cục để giữ mẫu, **12 bố cục** để mở bộ mẫu, hoặc **Tự gợi ý** để ứng dụng tự chọn lại. Có thể lật hướng và ẩn/hiện đường căn.
-5. Bấm chụp, tải JPEG hoặc chia sẻ. Ảnh xuất giữ crop và lật gương như preview, không có đường/chữ hướng dẫn.
+1. Mở camera ở **Tự động** mặc định. Không cần chọn đúng Người/Phong cảnh.
+2. Lần đầu website tải bộ nhận hình khoảng 20 MB (dung lượng tài nguyên chưa nén). Sau khi sẵn sàng, MediaPipe BlazeFace và EfficientDet-Lite0 chạy trong Web Worker, xử lý ảnh ngay trên điện thoại. Không cần Gemini key cho phần này.
+3. Khung nhận người/khuôn mặt/điểm nhấn, dấu đặt chủ thể và hướng dẫn căn ảnh cập nhật theo từng lượt xử lý tại máy. Không có chu kỳ chờ 12 giây cho phần hướng dẫn này. Bộ lập lịch hướng tới tối đa khoảng 8 lượt/giây, tự giảm nhịp theo thời gian suy luận; đây là mục tiêu điều phối, không cam kết FPS/độ trễ trên mọi Android.
+4. Với cảnh không nhận được vật thể, ứng dụng dùng độ sáng/cạnh tương phản để gợi ý nhanh 1/3, đường chéo hoặc khung trong khung. Model vật thể không phải model đánh giá thẩm mỹ toàn cảnh; không tự nhận chính xác mọi đường cong, cảnh núi, mặt nước hoặc mọi bố cục nghệ thuật.
+5. Chọn một mẫu trong **12 bố cục** để giữ mẫu; **Tự gợi ý** để ứng dụng chọn lại. Khi giữ mẫu thủ công, dấu mục tiêu tự động được ẩn để không mâu thuẫn với mẫu đã chọn. Có thể lật hướng hoặc ẩn toàn bộ đường căn.
+6. Chụp và tải JPEG hoặc chia sẻ. Ảnh xuất giữ đúng crop/lật gương như preview, không có hộp nhận dạng hay chữ hướng dẫn.
 
-Bộ mẫu: 1/3, xoắn ốc vàng, đường chéo, kim tự tháp, chữ S, chữ L, đường tỏa, khung trong khung, tam giác vàng, đường tròn, chữ nhật vàng, chữ thập. Mẫu SVG được dựng bằng mã, không sao chép ảnh tham khảo vào sản phẩm.
+Nhận hình tại máy tự hoạt động sau quyền camera, không gửi ảnh đến Google/máy chủ ứng dụng. Chỉ lấy một khung đang mới, không xếp hàng video cũ; các kết quả khác cảnh, khác crop, quá chậm hoặc thuộc camera đã đóng bị loại. Rời trang dừng camera và suy luận; mở lại dùng lại worker đã tải trong một khoảng thời gian để không tải model sau mỗi tấm ảnh.
 
-**Nhịp Gemini:** xử lý từng ảnh tự động, không truyền video liên tục và không phải AI nhận diện từng frame. Mặc định tối đa một yêu cầu mỗi 12 giây (nhịp thực tế chậm hơn nếu server đặt hạn mức thấp), chỉ một yêu cầu đang chờ. Cảnh gần như không đổi được bỏ qua tối đa khoảng 45 giây. Lia sang cảnh khác sẽ bỏ gợi ý cũ khi phát hiện thay đổi đủ lớn. Tắt camera, rời trang, mất mạng hoặc tạm dừng AI sẽ ngừng gửi; tạm dừng được nhớ sau Chụp tiếp. Lỗi quota tạm nghỉ ít nhất 65 giây, lỗi khác tăng thời gian chờ. Key/model lỗi thì ngừng tự gọi đến khi tải lại trang sau khi sửa cấu hình.
+Model và WASM được phục vụ **cùng origin** của website, không tải từ CDN của bên thứ ba trong lúc dùng. Build tải model từ kho Google chính thức, kiểm tra SHA-256 và sao chép WASM từ SDK đã ghim phiên bản. Service worker chỉ cache các file model/runtime trong danh sách cố định, tải khi cần, tách khỏi cache giao diện. Sau khi các tài nguyên đã được cache, phần nhận hình có thể chạy ngoại tuyến. Lần đầu chưa có model, tải lỗi hoặc thiết bị không hỗ trợ sẽ có fallback đường căn ảnh và nút thử tải lại.
 
-Gemini chọn bố cục và một hành động chính, không bắt buộc ảnh khớp preset. Overlay trực tiếp là **đường căn bố cục** để người dùng thử; không phải đường bao nhận dạng vật thể hay tracking. Phát hiện cảnh đổi dựa trên ảnh nhỏ có giới hạn; người dùng vẫn cần tự đánh giá cảnh và gợi ý. Hạn mức Gemini là theo project/model và tài khoản, không được bảo đảm bởi giới hạn của ứng dụng.
+Bộ mẫu: 1/3, xoắn ốc vàng, đường chéo, kim tự tháp, chữ S, chữ L, đường tỏa, khung trong khung, tam giác vàng, đường tròn, chữ nhật vàng, chữ thập. Mẫu SVG được dựng bằng mã. AI tại máy nhận vị trí chủ thể và hỗ trợ căn ảnh, không nhận danh tính hoặc chấm điểm nhan sắc; hướng dẫn vẫn là tham khảo.
+
+## Gemini bổ sung (tùy chọn)
+
+**Bật Gemini bổ sung** nếu muốn nhận xét chi tiết về ánh sáng/bố cục ngoài hướng dẫn tại máy. Ảnh chỉ được tự gửi sau lần đồng ý riêng cho tính năng này; đồng ý gửi ảnh thủ công trước đây không thay thế quyền gửi định kỳ. Người dùng có thể tắt bất cứ lúc nào.
+
+Nhịp Gemini vẫn mặc định không nhanh hơn 12 giây/lần, chỉ một yêu cầu đang chờ và bỏ qua cảnh ít thay đổi; phần nhận hình tức thời phía trên hoạt động độc lập. Gemini không quyết định nhịp cập nhật khung hướng dẫn chính; bố cục Gemini đề xuất xuất hiện như lựa chọn bổ sung có thể chạm để thử. Lỗi quota nghỉ ít nhất 65 giây, lỗi key/model ngừng gọi đến khi sửa và tải lại. Hạn mức Google phụ thuộc model/tài khoản/project, không được bảo đảm bởi hạn mức ứng dụng.
+
+Ảnh tải từ thiết bị chỉ được gửi Gemini khi bấm **AI gợi ý**. Camera/nhận hình tại máy vẫn dùng được khi không có key, mất mạng (nếu model đã cache) hoặc Gemini chưa phản hồi.
 
 ## Chức năng khác
 
@@ -88,7 +97,7 @@ Cần reverse proxy HTTPS khi dùng qua mạng; không đóng gói .env vào ima
 
 ## Kiểm thử và giới hạn
 
-Xem [docs/TESTING.md](docs/TESTING.md) và [scripts/browser-check.py](scripts/browser-check.py). Test API dùng provider giả lập, không tiêu quota. Chưa có Gemini key để xác thực model thật; chưa thử trên Android vật lý.
+Xem [docs/TESTING.md](docs/TESTING.md), [scripts/browser-check.py](scripts/browser-check.py) và [scripts/browser-vision-check.py](scripts/browser-vision-check.py). Test API dùng provider giả lập, không tiêu quota. Chưa có Gemini key để xác thực model thật; chưa thử trên Android vật lý.
 
 - Camera/zoom/độ phân giải/chia sẻ phụ thuộc trình duyệt và thiết bị. ImageCapture có fallback video; không hứa HDR/chế độ đêm/ống kính như camera gốc.
 - Ảnh giữ tạm tối đa bốn ảnh trong phiên; tải về trước khi đóng/tải lại trang. Không có kho ảnh đám mây.
@@ -105,4 +114,5 @@ Xem [docs/TESTING.md](docs/TESTING.md) và [scripts/browser-check.py](scripts/br
 - [Structured output](https://ai.google.dev/gemini-api/docs/structured-output)
 - [Bảo vệ key](https://ai.google.dev/gemini-api/docs/api-key)
 - [Camera web](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+- [MediaPipe Object Detector](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector)
 - [Ghi nhận tài nguyên](ATTRIBUTIONS.md)

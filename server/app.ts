@@ -37,7 +37,7 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
+          scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'blob:', 'data:'],
           mediaSrc: ["'self'", 'blob:'],
@@ -58,7 +58,7 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
     res.json({
       status: 'ok',
       aiConfigured: !!config.key,
-      version: '1.1.0',
+      version: '1.2.0',
       autoIntervalMs: Math.max(12000, Math.ceil(60000 / config.limit) + 1000),
     }),
   );

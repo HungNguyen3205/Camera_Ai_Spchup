@@ -43,6 +43,8 @@ import { AnalysisPanel } from './components/AnalysisPanel';
 import { useCamera } from './hooks/useCamera';
 import { useAnalysis } from './hooks/useAnalysis';
 import { useLiveComposition } from './hooks/useLiveComposition';
+import { useInstantVision } from './hooks/useInstantVision';
+import { InstantOverlay } from './components/InstantOverlay';
 import { CompositionOverlay } from './components/CompositionOverlay';
 import { CompositionPicker } from './components/CompositionPicker';
 import { compositions, compositionIds, type CompositionId } from '../shared/compositions';
@@ -575,7 +577,7 @@ export default function App() {
                   [
                     '02',
                     'Nhận một điều nên chỉnh',
-                    'Các đường bố cục hiện ngay. Đồng ý bật AI trực tiếp một lần để tự cập nhật gợi ý.',
+                    'AI trên điện thoại nhận người và điểm nhấn, tự cập nhật bố cục. Không cần gửi ảnh cho Gemini để dùng phần này.',
                   ],
                   [
                     '03',
@@ -609,6 +611,10 @@ export default function App() {
             ) : help === 'privacy' ? (
               <>
                 <p>Camera chỉ mở sau khi bạn chọn. Ứng dụng không xin quyền micro hoặc vị trí.</p>
+                <p>
+                  AI nhận hình trên thiết bị tải model một lần rồi xử lý ảnh ngay trong trình duyệt.
+                  Ảnh của phần nhận hình này không gửi đến Google hoặc máy chủ ứng dụng.
+                </p>
                 <p>
                   Khi bật AI trực tiếp, ảnh khung ngắm được tự gửi định kỳ đến Gemini lúc máy ổn
                   định (mặc định không nhanh hơn 12 giây/lần, có bỏ qua cảnh không đổi). Ảnh chọn từ
@@ -717,7 +723,6 @@ function Workspace({
     [flipped, setFlipped] = useState(false),
     [shooting, setShooting] = useState(false),
     [flash, setFlash] = useState(false);
-  const consentAsked = useRef(false);
   const operation = useRef(0),
     ai = useAnalysis(),
     camera = useCamera(p.facing, !source, ai.reset);
@@ -736,51 +741,51 @@ function Workspace({
     paused: shooting || settings || gallery || !!consent,
     ai,
   });
-  useEffect(() => {
-    if (
-      canCapture &&
-      !source &&
-      online &&
-      aiReady &&
-      !consentAsked.current &&
-      !liveConsentGiven()
-    ) {
-      consentAsked.current = true;
-      setConsent('live');
-    }
-  }, [canCapture, source, online, aiReady]);
+  const instant = useInstantVision({
+    videoRef: camera.videoRef,
+    source,
+    ready: canCapture,
+    ratio: p.ratio,
+    mirror: camera.mirror,
+    paused: shooting || settings || gallery || !!consent,
+  });
   const currentResult = source ? ai.result : live.cloudResult;
-  const suggested = currentResult?.composition?.kind ?? live.sample?.suggested ?? 'thirds';
+  const suggested =
+    (source ? currentResult?.composition?.kind : undefined) ??
+    instant.advice?.kind ??
+    live.sample?.suggested ??
+    'thirds';
   const selected = pinned ?? suggested;
-  const alternatives =
-    currentResult?.composition?.alternatives ??
-    (['thirds', 'diagonal', 'frame'] as CompositionId[]);
+  const alternatives = [
+    ...new Set([
+      ...(currentResult?.composition ? [currentResult.composition.kind] : []),
+      ...(instant.advice?.alternatives ?? (['thirds', 'diagonal', 'frame'] as CompositionId[])),
+      ...(currentResult?.composition?.alternatives ?? []),
+    ]),
+  ];
   const liveInstruction = pinned
     ? compositions[selected].tip
-    : live.sample && (!live.sample.usable || live.sample.motion > 0.08)
-      ? live.sample.instruction
-      : (currentResult?.primaryTip?.instruction ??
-        currentResult?.summary ??
+    : source && currentResult
+      ? (currentResult.primaryTip?.instruction ?? currentResult.summary)
+      : (instant.advice?.instruction ??
         live.sample?.instruction ??
         'Hướng máy vào cảnh bạn muốn chụp.');
   const liveReason = pinned
     ? compositions[selected].tip
-    : (currentResult?.composition?.reason ?? live.sample?.reason ?? compositions[selected].tip);
+    : source && currentResult?.composition
+      ? currentResult.composition.reason
+      : (instant.advice?.reason ?? live.sample?.reason ?? compositions[selected].tip);
   const liveStatus = source
     ? 'BỐ CỤC CHO ẢNH ĐÃ CHỌN'
-    : !liveEnabled || !online || !aiReady
-      ? 'GỢI Ý NHANH TRÊN MÁY'
-      : live.phase === 'thinking'
-        ? 'AI ĐANG NHẬN CẢNH'
-        : live.phase === 'steady'
-          ? 'GIỮ MÁY MỘT NHỊP'
-          : live.phase === 'cooldown'
-            ? `AI TẠM NGHỈ · ${live.remaining}s`
-            : live.phase === 'blocked'
-              ? 'AI ĐANG TẠM DỪNG'
-              : currentResult
-                ? 'AI VỪA GỢI Ý · TỰ CẬP NHẬT'
-                : 'ĐANG TÌM BỐ CỤC';
+    : instant.status === 'loading'
+      ? 'ĐANG TẢI AI TRÊN MÁY'
+      : instant.status === 'fallback'
+        ? 'GỢI Ý NHANH THEO ĐƯỜNG NÉT'
+        : instant.advice?.scene === 'people'
+          ? 'AI TRÊN MÁY · NGƯỜI'
+          : instant.advice?.scene === 'objects'
+            ? 'AI TRÊN MÁY · ĐIỂM NHẤN'
+            : 'BỐ CỤC TRỰC TIẾP · THEO CẢNH';
   const toggleLive = () => {
     if (liveEnabled) {
       setLiveEnabled(false);
@@ -876,6 +881,29 @@ function Workspace({
       <button className="secondary-button full" onClick={() => setGallery(true)}>
         <Grid3X3 size={17} /> Khám phá 12 bố cục
       </button>
+      {!source && live.cloudResult && (
+        <div className="cloud-insight" role="status">
+          <small>GEMINI BỔ SUNG</small>
+          <p>{live.cloudResult.primaryTip?.instruction ?? live.cloudResult.summary}</p>
+          {live.cloudResult.composition && (
+            <button
+              className="text-button"
+              onClick={() => setPinned(live.cloudResult!.composition!.kind)}
+            >
+              Thử {compositions[live.cloudResult.composition.kind].name}
+              <ArrowRight size={13} />
+            </button>
+          )}
+        </div>
+      )}
+      {instant.status === 'fallback' && (
+        <p className="coach-error">
+          Chưa tải được AI trên thiết bị. Các đường căn ảnh vẫn dùng được.{' '}
+          <button className="text-button" onClick={instant.retry}>
+            Thử tải lại AI
+          </button>
+        </p>
+      )}
       {ai.error && (
         <p className="coach-error" role="status">
           {ai.error} {live.phase === 'cooldown' ? `Tự thử lại sau ${live.remaining} giây.` : ''}
@@ -891,21 +919,23 @@ function Workspace({
     </div>
   );
   return (
-    <main className="workspace live-workspace">
+    <main
+      className="workspace live-workspace"
+      data-vision-state={instant.status}
+      data-inference-ms={instant.latency ?? undefined}
+    >
       <div className="workspace-heading">
         <button className="text-button" onClick={onBack}>
           <ArrowLeft size={17} />
           Trang chủ
         </button>
         <div>
-          <i className={`connection-dot ${online && aiReady ? 'connected' : ''}`} />
-          {!online
-            ? 'Ngoại tuyến'
-            : aiReady
-              ? 'AI đã thiết lập'
-              : aiReady === null
-                ? 'Đang kết nối'
-                : 'AI chưa sẵn sàng'}
+          <i className={`connection-dot ${instant.status === 'ready' ? 'connected' : ''}`} />
+          {instant.status === 'ready'
+            ? 'AI trên máy đã sẵn sàng'
+            : instant.status === 'loading'
+              ? 'Đang tải AI trên máy'
+              : 'Đường căn bố cục'}
         </div>
         <span>CHỤP THEO CÁCH CỦA BẠN</span>
       </div>
@@ -1075,10 +1105,13 @@ function Workspace({
                   <i className="live-dot" />
                   {pinned
                     ? 'TỰ CHỌN'
-                    : currentResult?.composition
-                      ? 'AI GỢI Ý'
+                    : instant.advice?.subject
+                      ? 'AI TRÊN MÁY'
                       : 'THỬ BỐ CỤC'} · {compositions[selected].name}
                 </span>
+              )}
+              {canCapture && p.grid && instant.advice && (
+                <InstantOverlay advice={instant.advice} showTarget={!pinned} />
               )}
               <div className="frame-corners" aria-hidden="true">
                 <i />
@@ -1102,7 +1135,10 @@ function Workspace({
             onAuto={() => setPinned(null)}
             onGallery={() => setGallery(true)}
             flipped={flipped}
-            onFlip={() => setFlipped((v) => !v)}
+            onFlip={() => {
+              setFlipped((v) => !v);
+              setPinned(selected);
+            }}
           />
           <button
             className={`mobile-tip ${ai.error ? 'has-error' : ''}`}
@@ -1169,7 +1205,7 @@ function Workspace({
               onClick={toggleLive}
             >
               <Sparkles size={18} />
-              {liveEnabled ? 'AI trực tiếp đang bật' : 'Bật AI trực tiếp'}
+              {liveEnabled ? 'Gemini bổ sung đang bật' : 'Bật Gemini bổ sung'}
               <span className={`toggle ${liveEnabled ? 'on' : ''}`} />
             </button>
           )}
@@ -1178,8 +1214,10 @@ function Workspace({
             {source
               ? 'Chỉ gửi ảnh khi bạn chạm AI gợi ý.'
               : liveEnabled && online && aiReady
-                ? 'Tự nhận cảnh khi giữ máy ổn định. Chạm để tạm dừng AI.'
-                : 'Các khung bố cục vẫn dùng được khi AI tạm dừng.'}
+                ? 'Bố cục chạy trên máy; Gemini bổ sung tự động khi được bật.'
+                : instant.status === 'loading'
+                  ? 'Đang tải bộ nhận hình lần đầu. Sau đó chạy ngay trên máy.'
+                  : 'AI nhận hình trên máy, không gửi ảnh khi Gemini đang tắt.'}
           </p>
         </section>
         <aside className="desktop-analysis">
@@ -1275,7 +1313,7 @@ function Workspace({
       )}
       {consent && (
         <Modal
-          title={consent === 'live' ? 'Để AI đồng hành khi chụp?' : 'Cho AI nhìn khung hình này?'}
+          title={consent === 'live' ? 'Thêm nhận xét từ Gemini?' : 'Cho AI nhìn khung hình này?'}
           onClose={() => setConsent(null)}
         >
           <div className="prose">
@@ -1285,9 +1323,10 @@ function Workspace({
             <p>
               {consent === 'live' ? (
                 <>
-                  AI sẽ tự nhận cảnh và chọn bố cục khi bạn giữ máy ổn định. Một ảnh khung ngắm được
-                  gửi định kỳ đến <strong>Google Gemini</strong>, mặc định không nhanh hơn 12
-                  giây/lần và bỏ qua khi cảnh không đổi.
+                  Phần nhận người và căn bố cục đã chạy trực tiếp trên máy. Gemini có thể bổ sung
+                  nhận xét chi tiết khi bạn giữ máy ổn định. Một ảnh khung ngắm được gửi định kỳ đến{' '}
+                  <strong>Google Gemini</strong>, mặc định không nhanh hơn 12 giây/lần và bỏ qua khi
+                  cảnh không đổi.
                 </>
               ) : (
                 <>
@@ -1324,7 +1363,7 @@ function Workspace({
               }}
             >
               <Sparkles size={18} />
-              {consent === 'live' ? 'Đồng ý, bật AI trực tiếp' : 'Đồng ý, phân tích ảnh'}
+              {consent === 'live' ? 'Đồng ý, bật Gemini bổ sung' : 'Đồng ý, phân tích ảnh'}
             </button>
             <button className="text-button full" onClick={() => setConsent(null)}>
               Để sau, tôi tự chụp

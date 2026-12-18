@@ -64,7 +64,7 @@
       "status": "passed"
     },
     {
-      "name": "Mở camera là tự nhận cảnh sau một lần đồng ý, không bấm phân tích từng ảnh",
+      "name": "Gemini tùy chọn tự nhận cảnh sau một lần đồng ý, không chặn bố cục tại máy",
       "status": "passed"
     },
     {

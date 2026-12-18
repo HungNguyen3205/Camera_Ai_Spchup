@@ -188,7 +188,7 @@ async def main():
             await start_camera(page)
             assert await page.locator('video').evaluate('(v) => v.srcObject.getAudioTracks().length === 0')
             await expect(page.locator('.viewfinder > svg')).to_be_visible()
-            await expect(page.get_by_role('button', name='Bật AI trực tiếp', exact=True)).to_be_disabled()
+            await expect(page.get_by_role('button', name='Bật Gemini bổ sung', exact=True)).to_be_disabled()
             await page.screenshot(path=str(OUT / 'camera-no-key.png'), full_page=True)
             passed('Thiếu key vẫn có camera và bố cục trực tiếp; không xin micro')
             await page.get_by_role('button', name='Đổi camera trước hoặc sau').click()
@@ -226,36 +226,37 @@ async def main():
                     await route.fulfill(status=429, json={'error': {'code': 'AI_QUOTA', 'message': 'Đã chạm hạn mức thử nghiệm.', 'retryAfterSeconds': 65}})
             await page.route('**/api/analyze', live_ai)
             await start_camera(page)
-            await expect(page.get_by_role('button', name='Đồng ý, bật AI trực tiếp', exact=True)).to_be_visible()
+            await page.get_by_role('button', name='Bật Gemini bổ sung', exact=True).click()
+            await expect(page.get_by_role('button', name='Đồng ý, bật Gemini bổ sung', exact=True)).to_be_visible()
             await page.wait_for_timeout(1200)
             assert not live_calls
             passed('Đồng ý cũ không thay thế quyền gửi ảnh tự động: chưa đồng ý không gọi API')
-            await page.get_by_role('button', name='Đồng ý, bật AI trực tiếp', exact=True).click()
-            await expect(page.locator('.viewfinder > svg')).to_have_attribute('data-composition', 's_curve', timeout=15000)
+            await page.get_by_role('button', name='Đồng ý, bật Gemini bổ sung', exact=True).click()
+            await expect(page.locator('.desktop-analysis .cloud-insight')).to_contain_text('Thử để đường cong dẫn mắt vào dãy núi.', timeout=15000)
             assert len(live_calls) == 1
             assert live_calls[0]['data']['mode'] == live_calls[0]['data']['preset'] == 'auto'
             await page.screenshot(path=str(OUT / 'live-ai-mobile.png'), full_page=True)
             await page.wait_for_timeout(1800)
             assert len(live_calls) == 1
-            passed('Mở camera là tự nhận cảnh sau một lần đồng ý, không bấm phân tích từng ảnh')
+            passed('Gemini tùy chọn tự nhận cảnh sau một lần đồng ý, không chặn bố cục tại máy')
             await page.evaluate('window.__scene = 2')
-            await expect(page.locator('.viewfinder > svg')).not_to_have_attribute('data-composition', 's_curve', timeout=4000)
+            await expect(page.locator('.cloud-insight')).to_have_count(0, timeout=4000)
             passed('Lia sang cảnh khác tự bỏ gợi ý cũ, trả về bố cục nhanh trên máy')
             deadline = time.monotonic() + 20
             while len(live_calls) < 2 and time.monotonic() < deadline:
                 await page.wait_for_timeout(200)
             assert len(live_calls) == 2
             assert live_calls[1]['at'] - live_calls[0]['at'] >= 11.8
-            await expect(page.locator('.mobile-tip small')).to_contain_text('AI TẠM NGHỈ')
+            await expect(page.locator('.desktop-analysis .coach-error')).to_contain_text('Đã chạm hạn mức thử nghiệm.')
             await page.wait_for_timeout(1500)
             assert len(live_calls) == 2
             passed('Tự cập nhật cảnh mới đúng nhịp ≥12s, hết quota thì nghỉ thay vì gọi dồn')
-            await page.get_by_role('button', name='AI trực tiếp đang bật', exact=True).click()
-            await expect(page.get_by_role('button', name='Bật AI trực tiếp', exact=True)).to_have_attribute('aria-pressed', 'false')
+            await page.get_by_role('button', name='Gemini bổ sung đang bật', exact=True).click()
+            await expect(page.get_by_role('button', name='Bật Gemini bổ sung', exact=True)).to_have_attribute('aria-pressed', 'false')
             assert await page.locator('video').evaluate('(v) => v.srcObject.getVideoTracks()[0].readyState === "live"')
             await page.get_by_role('button', name='Chụp ảnh', exact=True).click()
             await page.get_by_role('button', name='Chụp tiếp', exact=True).click()
-            await expect(page.get_by_role('button', name='Bật AI trực tiếp', exact=True)).to_have_attribute('aria-pressed', 'false')
+            await expect(page.get_by_role('button', name='Bật Gemini bổ sung', exact=True)).to_have_attribute('aria-pressed', 'false')
             passed('Tạm dừng AI vẫn chụp được và giữ trạng thái tạm dừng sau Chụp tiếp')
             await context.close()
 
