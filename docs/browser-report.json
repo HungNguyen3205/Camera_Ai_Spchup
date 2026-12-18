@@ -1,0 +1,83 @@
+{
+  "browser": "158.0.8127.0",
+  "realGeminiTested": false,
+  "physicalAndroidTested": false,
+  "checks": [
+    {
+      "name": "Trang đầu 1440×1000 không tràn ngang",
+      "status": "passed"
+    },
+    {
+      "name": "Trang đầu 320×740 không tràn ngang",
+      "status": "passed"
+    },
+    {
+      "name": "Trang đầu 360×800 không tràn ngang",
+      "status": "passed"
+    },
+    {
+      "name": "Trang đầu 390×844 không tràn ngang",
+      "status": "passed"
+    },
+    {
+      "name": "Trang đầu 412×915 không tràn ngang",
+      "status": "passed"
+    },
+    {
+      "name": "Trang đầu 844×390 không tràn ngang",
+      "status": "passed"
+    },
+    {
+      "name": "Camera mô phỏng mở được, không xin micro",
+      "status": "passed"
+    },
+    {
+      "name": "Đổi camera trước và lật gương preview",
+      "status": "passed"
+    },
+    {
+      "name": "Dừng track khi trang ẩn, chủ động mở lại",
+      "status": "passed"
+    },
+    {
+      "name": "Thiếu key báo lỗi thật, camera vẫn chụp được",
+      "status": "passed"
+    },
+    {
+      "name": "Chụp và tải JPEG thật đúng tỷ lệ 4:3",
+      "status": "passed"
+    },
+    {
+      "name": "Chọn ảnh không mở camera hoặc tự gọi AI",
+      "status": "passed"
+    },
+    {
+      "name": "AI mock đúng schema, ảnh nén và tọa độ khớp khung",
+      "status": "passed"
+    },
+    {
+      "name": "Crop 3:4, 9:16, 1:1 đúng ảnh xuất; nút chụp/AI trong tầm nhìn",
+      "status": "passed"
+    },
+    {
+      "name": "Camera xoay ngang không tràn",
+      "status": "passed"
+    },
+    {
+      "name": "Bỏ kết quả cũ sau khi đổi chế độ",
+      "status": "passed"
+    },
+    {
+      "name": "Từ chối camera vẫn có đường chọn ảnh",
+      "status": "passed"
+    },
+    {
+      "name": "PWA mở lại offline, không cache API/ảnh riêng tư",
+      "status": "passed"
+    },
+    {
+      "name": "Không có lỗi JavaScript trong các luồng theo dõi",
+      "status": "passed"
+    }
+  ]
+}

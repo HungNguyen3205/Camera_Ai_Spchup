@@ -46,16 +46,16 @@ Windows: có thể sao chép `.env.example` thành `.env` trong VS Code. Điền
 
 ## Biến môi trường ở server
 
-| Biến | Ý nghĩa |
-| --- | --- |
-| GEMINI_API_KEY | Khóa Google AI Studio, không dùng biến VITE_* |
-| GEMINI_MODEL | Model nhận ảnh/structured output tài khoản được phép dùng |
-| PORT | Mặc định 3001; hosting có thể cấp port khác |
-| APP_ORIGIN | Origin HTTPS chính thức nếu khác host hiện tại |
-| AI_TIMEOUT_MS | Mặc định 25000; giới hạn 1–60 giây |
-| AI_RATE_LIMIT | Mặc định 6 lần/phút/IP |
+| Biến             | Ý nghĩa                                                    |
+| ---------------- | ---------------------------------------------------------- |
+| GEMINI_API_KEY   | Khóa Google AI Studio, không dùng biến VITE_*              |
+| GEMINI_MODEL     | Model nhận ảnh/structured output tài khoản được phép dùng  |
+| PORT             | Mặc định 3001; hosting có thể cấp port khác                |
+| APP_ORIGIN       | Origin HTTPS chính thức nếu khác host hiện tại             |
+| AI_TIMEOUT_MS    | Mặc định 25000; giới hạn 1–60 giây                         |
+| AI_RATE_LIMIT    | Mặc định 6 lần/phút/IP                                     |
 | TRUST_PROXY_HOPS | Mặc định 0; Render đặt 1. Chỉ thay khi biết cấu trúc proxy |
-| NODE_ENV | production trên hosting |
+| NODE_ENV         | production trên hosting                                    |
 
 SDK chính thức @google/genai, image input và structured output qua models.generateContent (vẫn được hỗ trợ). Không tự chuyển sang model đắt hơn khi lỗi.
 
