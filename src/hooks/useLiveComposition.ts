@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { AnalysisResult } from '../../shared/schema';
+import type { AnalysisResult, AnalyzeContext } from '../../shared/schema';
 import { cropRect, ratios, type Ratio } from '../lib/geometry';
 import { analysisFrame, type SourceImage } from '../lib/images';
 import { frameDistance, inspectPixels, LiveBudget, type LiveSample } from '../lib/live';
@@ -18,6 +18,9 @@ type Options = {
   interval: number;
   paused: boolean;
   ai: ReturnType<typeof useAnalysis>;
+  contextKey?: string;
+  getContext?: () => AnalyzeContext | undefined;
+  subjectLost?: boolean;
 };
 export function useLiveComposition(options: Options) {
   const latest = useRef(options);
@@ -28,6 +31,7 @@ export function useLiveComposition(options: Options) {
     'local' | 'steady' | 'thinking' | 'watching' | 'cooldown' | 'blocked'
   >('local');
   const [remaining, setRemaining] = useState(0);
+  const aspect = ratios[options.ratio];
   useEffect(() => {
     let disposed = false,
       inFlight = false,
@@ -66,7 +70,7 @@ export function useLiveComposition(options: Options) {
     const tick = async () => {
       let ownsRequest = false;
       const o = latest.current;
-      if (disposed || document.hidden || !o.ready || o.paused || !ctx) return;
+      if (disposed || document.hidden || !o.ready || o.paused || o.subjectLost || !ctx) return;
       const source = o.source?.image ?? o.videoRef.current;
       if (!source) return;
       const w = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
@@ -141,7 +145,7 @@ export function useLiveComposition(options: Options) {
         setPhase('thinking');
         const frame = analysisFrame(source, o.ratio, o.source ? false : o.mirror);
         const sentSignature = baseline;
-        const outcome = await o.ai.analyze(frame, 'auto', 'auto');
+        const outcome = await o.ai.analyze(frame, 'auto', 'auto', o.getContext?.());
         if (disposed) return;
         if (outcome.failure) {
           budget.fail(Date.now(), outcome.failure.code, outcome.failure.retryAfterMs);
@@ -176,6 +180,13 @@ export function useLiveComposition(options: Options) {
       document.removeEventListener('visibilitychange', suspend);
       latest.current.ai.reset();
     };
-  }, [options.ready, options.source?.url, options.ratio, options.mirror]);
+  }, [
+    options.ready,
+    options.source?.url,
+    options.ratio,
+    aspect,
+    options.mirror,
+    options.contextKey,
+  ]);
   return { sample, cloudResult, phase, remaining };
 }

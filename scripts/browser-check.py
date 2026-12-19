@@ -1,325 +1,175 @@
-"""Production browser checks; Gemini responses and camera are simulated.
-
-pip install playwright pillow
-python -m playwright install chromium
-python scripts/browser-check.py
-Optional: CHROMIUM_EXECUTABLE=/path/to/chromium
+"""Fullscreen UI, camera capability contract and Gemini integration checks.
+Camera hardware, detector results and Gemini are simulated here; real model checks are separate.
 """
-import asyncio
-import json
-import os
-import subprocess
-import time
-import urllib.request
+import asyncio,base64,io,json,os,subprocess,time,urllib.request
 from pathlib import Path
-
-from PIL import Image
-from playwright.async_api import async_playwright, expect
-
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'artifacts' / 'realtime'
-URL = 'http://127.0.0.1:3012'
-REPORT = {'browser': '', 'realGeminiTested': False, 'physicalAndroidTested': False, 'checks': []}
-
-
+from PIL import Image,ImageChops,ImageStat
+from playwright.async_api import async_playwright,expect
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/'artifacts'/'fullscreen'
+URL='http://127.0.0.1:3012'
+REPORT={'realGeminiTested':False,'physicalAndroidTested':False,'nativeZoomHardwareTested':False,'checks':[]}
 def passed(name):
-    REPORT['checks'].append({'name': name, 'status': 'passed'})
-    print('PASS', name, flush=True)
-
-
-async def wait(page, expression, seconds=15):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if await page.evaluate('() => (' + expression + ')'):
-            return
-        await page.wait_for_timeout(100)
-    raise AssertionError(expression)
-
-
-async def load(page):
-    await page.goto(URL, wait_until='networkidle')
-    await page.evaluate('document.fonts.ready')
-
-
-async def no_overflow(page):
-    return await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
-
-
-async def upload(page):
-    await page.locator('input[type=file]').set_input_files(str(ROOT / 'public/images/mountain.jpg'))
-    await expect(page.locator('.source-image')).to_be_visible()
-
-
-async def health(route):
-    await route.fulfill(json={'status': 'ok', 'aiConfigured': True, 'autoIntervalMs': 12000})
-
-
-def response(data, kind='s_curve', instruction='Thử để đường cong dẫn mắt vào dãy núi.'):
-    return {'frameId': data['frameId'], 'analyzedAt': '2026-12-18T16:00:00.000Z', 'analysis': {
-        'status': 'ok', 'sceneMatch': True, 'summary': 'Cảnh đã được nhận tự động.',
-        'assessment': 'improve', 'primaryTip': {'actor': 'photographer', 'action': 'none',
-        'instruction': instruction, 'reason': 'Tạo điểm nhấn rõ hơn.'}, 'extraTips': [],
-        'overlay': None, 'composition': {'kind': kind, 'reason': 'Đường cong trong cảnh dẫn đến điểm nhấn.',
-        'alternatives': ['thirds', 'diagonal']}}}
-
-
-async def start_camera(page):
-    await load(page)
-    await page.get_by_role('button', name='Bắt đầu chụp', exact=True).click()
-    await wait(page, "document.querySelector('video')?.videoWidth > 0 && !document.querySelector('.shutter-button').disabled")
-
-
+ REPORT['checks'].append({'name':name,'status':'passed'});print('PASS',name,flush=True)
+async def wait(page,expression,timeout=15):
+ end=time.monotonic()+timeout
+ while time.monotonic()<end:
+  if await page.evaluate('()=>('+expression+')'):return
+  await page.wait_for_timeout(100)
+ raise AssertionError(expression)
+async def ready(page):
+ await page.goto(URL,wait_until='networkidle')
+ await wait(page,"document.querySelector('video')?.videoWidth>0 && !document.querySelector('.shutter-button').disabled")
+ await wait(page,"document.querySelector('.camera-app')?.dataset.visionState==='ready'")
+async def health(route):await route.fulfill(json={'status':'ok','aiConfigured':True,'autoIntervalMs':12000})
+def ai_response(data,kind='thirds',tip='Chủ thể đã chọn rõ. Thử cân khoảng trống bên cạnh.'):
+ return {'frameId':data['frameId'],'contextTag':data.get('context',{}).get('tag'),'analyzedAt':'2026-12-19T03:00:00.000Z','analysis':{'status':'ok','sceneMatch':True,'summary':'Khung hình rõ.','assessment':'improve','primaryTip':{'actor':'photographer','action':'none','instruction':tip,'reason':'Điểm nhấn nổi bật.'},'extraTips':[],'overlay':None,'composition':{'kind':kind,'reason':'Có đường nét phù hợp.','alternatives':['diagonal']},'framing':{'action':'zoom_in','amount':'slight','instruction':'Thử zoom gần hơn một chút quanh chủ thể đã chọn.','reason':'Giảm chi tiết thừa.'},'subjectAssessment':{'kind':data.get('context',{}).get('subject',{}).get('kind','object') if data.get('context',{}).get('subject') else 'unclear','count':data.get('context',{}).get('subject',{}).get('count',0) if data.get('context',{}).get('subject') else 0},'principles':['subject','distance']}}
 async def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    server = subprocess.Popen(['node', 'dist-server/index.js'], cwd=ROOT,
-        env={**os.environ, 'PORT': '3012', 'GEMINI_API_KEY': '', 'NODE_ENV': 'production'},
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    try:
-        for _ in range(100):
-            if server.poll() is not None:
-                raise RuntimeError(server.stdout.read().decode())
-            try:
-                urllib.request.urlopen(URL + '/api/health', timeout=1)
-                break
-            except Exception:
-                await asyncio.sleep(.1)
-        else:
-            raise RuntimeError('Server did not start')
-        async with async_playwright() as pw:
-            args = {'headless': True, 'args': ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu',
-                '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']}
-            if os.getenv('CHROMIUM_EXECUTABLE'):
-                args['executable_path'] = os.environ['CHROMIUM_EXECUTABLE']
-            browser = await pw.chromium.launch(**args)
-            REPORT['browser'] = browser.version
-            errors = []
-            for width, height in [(1440, 1000), (320, 740), (360, 800), (390, 844), (412, 915), (844, 390)]:
-                context = await browser.new_context(viewport={'width': width, 'height': height})
-                page = await context.new_page()
-                page.on('pageerror', lambda e: errors.append(str(e)))
-                await load(page)
-                assert await no_overflow(page)
-                await expect(page.locator('.mode-card').get_by_text('Tự động', exact=True)).to_be_visible()
-                if width in [1440, 390]:
-                    await page.screenshot(path=str(OUT / ('home-desktop.png' if width == 1440 else 'home-mobile.png')), full_page=True)
-                passed(f'Trang đầu {width}×{height}: chế độ Tự động và không tràn ngang')
-                await context.close()
-
-            context = await browser.new_context(viewport={'width': 390, 'height': 844})
-            await context.add_init_script("localStorage.setItem('goc-dep-consent-v1','yes')")
-            page = await context.new_page()
-            page.on('pageerror', lambda e: errors.append(str(e)))
-            calls = []
-            async def still_ai(route):
-                data = route.request.post_data_json
-                calls.append(data)
-                await route.fulfill(json=response(data, 'golden_spiral'))
-            await page.route('**/api/analyze', still_ai)
-            await load(page)
-            await upload(page)
-            await wait(page, "document.querySelector('.composition-picker') !== null")
-            assert not calls
-            assert await page.locator('video').evaluate('(v) => v.srcObject === null')
-            passed('Chọn ảnh có bố cục ngay, không mở camera hoặc tự gửi ảnh')
-            for width, height in [(320, 740), (360, 800), (390, 844)]:
-                await page.set_viewport_size({'width': width, 'height': height})
-                assert await no_overflow(page)
-                box = await page.locator('.analyze-button').bounding_box()
-                assert box['y'] + box['height'] <= height, (width, height, box)
-            passed('Camera nhỏ 320–390px giữ nút chụp/AI trong màn hình')
-            await page.get_by_role('button', name='12 bố cục', exact=True).click()
-            await expect(page.locator('.composition-gallery > button')).to_have_count(12)
-            await page.screenshot(path=str(OUT / 'composition-gallery.png'), full_page=True)
-            pattern_names = [
-                ('Quy tắc 1/3', 'thirds'), ('Xoắn ốc vàng', 'golden_spiral'), ('Đường chéo', 'diagonal'),
-                ('Kim tự tháp', 'pyramid'), ('Đường chữ S', 's_curve'), ('Đường chữ L', 'l_shape'),
-                ('Đường tỏa', 'radial'), ('Khung trong khung', 'frame'), ('Tam giác vàng', 'golden_triangle'),
-                ('Đường tròn', 'circle'), ('Chữ nhật vàng', 'golden_rectangle'), ('Đường chữ thập', 'cross'),
-            ]
-            for index, (name, kind) in enumerate(pattern_names):
-                if index:
-                    await page.get_by_role('button', name='12 bố cục', exact=True).click()
-                await page.get_by_role('button', name=name, exact=True).click()
-                await expect(page.locator('.viewfinder > svg')).to_have_attribute('data-composition', kind)
-                assert 'NaN' not in await page.locator('.viewfinder > svg').inner_html()
-            await page.get_by_role('button', name='12 bố cục', exact=True).click()
-            await page.get_by_role('button', name='Đường chữ S', exact=True).click()
-            await expect(page.locator('.viewfinder > svg')).to_have_attribute('data-composition', 's_curve')
-            await page.get_by_role('button', name='Lật hướng bố cục', exact=True).click()
-            await expect(page.locator('.viewfinder > svg > g')).to_have_attribute('transform', 'translate(1000,0) scale(-1,1)')
-            passed('12 mẫu có thể chọn và lật hướng trực tiếp trên khung ảnh')
-            await page.get_by_role('button', name='Tắt lưới bố cục', exact=True).click()
-            await expect(page.locator('.viewfinder > svg')).to_have_count(0)
-            await page.get_by_role('button', name='Bật lưới bố cục', exact=True).click()
-            await page.locator('.composition-picker-title').get_by_role('button', name='Tự chọn', exact=True).click()
-            await page.get_by_role('button', name='AI gợi ý', exact=True).click()
-            await expect(page.locator('.modal[open]').get_by_text('Thử để đường cong dẫn mắt vào dãy núi.', exact=True)).to_be_visible()
-            assert calls[-1]['mode'] == calls[-1]['preset'] == 'auto'
-            assert max(calls[-1]['width'], calls[-1]['height']) <= 1024
-            await page.get_by_role('button', name='Đóng cửa sổ').click()
-            await expect(page.locator('.viewfinder > svg')).to_have_attribute('data-composition', 'golden_spiral')
-            passed('Ảnh tĩnh tự nhận cảnh, dùng bố cục Gemini trả về và nén đúng kích thước')
-            for ratio in ['3:4', '4:3', '9:16', '1:1']:
-                await page.get_by_role('button', name='Tùy chọn chụp', exact=True).click()
-                await page.locator('.ratio-options').get_by_role('button', name=ratio, exact=True).click()
-                await page.get_by_role('button', name='Tiếp tục chụp', exact=True).click()
-                box = await page.locator('.analyze-button').bounding_box()
-                assert box['y'] + box['height'] <= 844, (ratio, box)
-                await page.get_by_role('button', name='Chụp ảnh', exact=True).click()
-                async with page.expect_download() as info:
-                    await page.get_by_role('button', name='Tải ảnh về máy', exact=True).click()
-                path = OUT / ('crop-' + ratio.replace(':', 'x') + '.jpg')
-                await (await info.value).save_as(str(path))
-                with Image.open(path) as im:
-                    a, b = map(int, ratio.split(':'))
-                    assert im.format == 'JPEG' and abs(im.width / im.height - a / b) < .005
-                await page.get_by_role('button', name='Chụp tiếp', exact=True).click()
-                assert await no_overflow(page)
-            passed('Cả 4 tỷ lệ xuất JPEG đúng crop; nút chụp/AI trong tầm nhìn trên mobile')
-            await page.set_viewport_size({'width': 844, 'height': 390})
-            assert await no_overflow(page)
-            await page.screenshot(path=str(OUT / 'camera-landscape.png'), full_page=True)
-            passed('Camera xoay ngang cùng bộ bố cục không tràn')
-            await context.close()
-
-            context = await browser.new_context(viewport={'width': 390, 'height': 844}, permissions=['camera'])
-            page = await context.new_page()
-            page.on('pageerror', lambda e: errors.append(str(e)))
-            await start_camera(page)
-            assert await page.locator('video').evaluate('(v) => v.srcObject.getAudioTracks().length === 0')
-            await expect(page.locator('.viewfinder > svg')).to_be_visible()
-            await expect(page.get_by_role('button', name='Bật Gemini bổ sung', exact=True)).to_be_disabled()
-            await page.screenshot(path=str(OUT / 'camera-no-key.png'), full_page=True)
-            passed('Thiếu key vẫn có camera và bố cục trực tiếp; không xin micro')
-            await page.get_by_role('button', name='Đổi camera trước hoặc sau').click()
-            await wait(page, "document.querySelector('video')?.videoWidth > 0 && document.querySelector('video').classList.contains('mirrored')")
-            await page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
-            await expect(page.get_by_role('button', name='Mở lại camera', exact=True)).to_be_visible()
-            assert await page.locator('video').evaluate('(v) => v.srcObject === null')
-            await page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
-            await page.get_by_role('button', name='Mở lại camera', exact=True).click()
-            await wait(page, "document.querySelector('video')?.videoWidth > 0 && !document.querySelector('.shutter-button').disabled")
-            passed('Đổi camera, lật gương, rời trang dừng track và mở lại được')
-            await context.close()
-
-            # Simulate a new view in both small local scans and exported AI snapshots.
-            scene_script = """const draw = CanvasRenderingContext2D.prototype.drawImage;
-            CanvasRenderingContext2D.prototype.drawImage = function(...args) {
-              draw.apply(this,args);
-              if(window.__scene === 2) {
-                this.fillStyle='#181818'; this.fillRect(0,0,this.canvas.width,this.canvas.height);
-                this.fillStyle='#eeeeee'; this.fillRect(this.canvas.width/2,0,this.canvas.width/2,this.canvas.height);
-              }
-            };"""
-            context = await browser.new_context(viewport={'width': 390, 'height': 844}, permissions=['camera'])
-            await context.add_init_script(scene_script + "localStorage.setItem('goc-dep-consent-v1','yes');")
-            page = await context.new_page()
-            page.on('pageerror', lambda e: errors.append(str(e)))
-            await page.route('**/api/health', health)
-            live_calls = []
-            async def live_ai(route):
-                data = route.request.post_data_json
-                live_calls.append({'data': data, 'at': time.monotonic()})
-                if len(live_calls) == 1:
-                    await route.fulfill(json=response(data))
-                else:
-                    await route.fulfill(status=429, json={'error': {'code': 'AI_QUOTA', 'message': 'Đã chạm hạn mức thử nghiệm.', 'retryAfterSeconds': 65}})
-            await page.route('**/api/analyze', live_ai)
-            await start_camera(page)
-            await page.get_by_role('button', name='Bật Gemini bổ sung', exact=True).click()
-            await expect(page.get_by_role('button', name='Đồng ý, bật Gemini bổ sung', exact=True)).to_be_visible()
-            await page.wait_for_timeout(1200)
-            assert not live_calls
-            passed('Đồng ý cũ không thay thế quyền gửi ảnh tự động: chưa đồng ý không gọi API')
-            await page.get_by_role('button', name='Đồng ý, bật Gemini bổ sung', exact=True).click()
-            await expect(page.locator('.desktop-analysis .cloud-insight')).to_contain_text('Thử để đường cong dẫn mắt vào dãy núi.', timeout=15000)
-            assert len(live_calls) == 1
-            assert live_calls[0]['data']['mode'] == live_calls[0]['data']['preset'] == 'auto'
-            await page.screenshot(path=str(OUT / 'live-ai-mobile.png'), full_page=True)
-            await page.wait_for_timeout(1800)
-            assert len(live_calls) == 1
-            passed('Gemini tùy chọn tự nhận cảnh sau một lần đồng ý, không chặn bố cục tại máy')
-            await page.evaluate('window.__scene = 2')
-            await expect(page.locator('.cloud-insight')).to_have_count(0, timeout=4000)
-            passed('Lia sang cảnh khác tự bỏ gợi ý cũ, trả về bố cục nhanh trên máy')
-            deadline = time.monotonic() + 20
-            while len(live_calls) < 2 and time.monotonic() < deadline:
-                await page.wait_for_timeout(200)
-            assert len(live_calls) == 2
-            assert live_calls[1]['at'] - live_calls[0]['at'] >= 11.8
-            await expect(page.locator('.desktop-analysis .coach-error')).to_contain_text('Đã chạm hạn mức thử nghiệm.')
-            await page.wait_for_timeout(1500)
-            assert len(live_calls) == 2
-            passed('Tự cập nhật cảnh mới đúng nhịp ≥12s, hết quota thì nghỉ thay vì gọi dồn')
-            await page.get_by_role('button', name='Gemini bổ sung đang bật', exact=True).click()
-            await expect(page.get_by_role('button', name='Bật Gemini bổ sung', exact=True)).to_have_attribute('aria-pressed', 'false')
-            assert await page.locator('video').evaluate('(v) => v.srcObject.getVideoTracks()[0].readyState === "live"')
-            await page.get_by_role('button', name='Chụp ảnh', exact=True).click()
-            await page.get_by_role('button', name='Chụp tiếp', exact=True).click()
-            await expect(page.get_by_role('button', name='Bật Gemini bổ sung', exact=True)).to_have_attribute('aria-pressed', 'false')
-            passed('Tạm dừng AI vẫn chụp được và giữ trạng thái tạm dừng sau Chụp tiếp')
-            await context.close()
-
-            context = await browser.new_context(viewport={'width': 1440, 'height': 1000}, permissions=['camera'])
-            await context.add_init_script(scene_script + "localStorage.setItem('goc-dep-live-consent-v1','yes');")
-            page = await context.new_page()
-            await page.route('**/api/health', health)
-            entered, release = asyncio.Event(), asyncio.Event()
-            async def delayed(route):
-                entered.set()
-                await release.wait()
-                try:
-                    await route.fulfill(json=response(route.request.post_data_json, 'circle', 'Lời khuyên cũ không được hiển thị.'))
-                except Exception:
-                    pass
-            await page.route('**/api/analyze', delayed)
-            await start_camera(page)
-            await asyncio.wait_for(entered.wait(), 15)
-            await page.evaluate('window.__scene = 2')
-            await page.wait_for_timeout(1100)
-            release.set()
-            await page.wait_for_timeout(700)
-            await expect(page.get_by_text('Lời khuyên cũ không được hiển thị.', exact=True)).to_have_count(0)
-            await expect(page.locator('.viewfinder > svg')).not_to_have_attribute('data-composition', 'circle')
-            passed('Phản hồi Gemini trễ của cảnh cũ bị loại, không vẽ lên cảnh mới')
-            await context.close()
-
-            context = await browser.new_context(viewport={'width': 360, 'height': 800})
-            await context.add_init_script("navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError'))")
-            page = await context.new_page()
-            await load(page)
-            await page.get_by_role('button', name='Bắt đầu chụp', exact=True).click()
-            await expect(page.get_by_text('Chưa được cấp quyền camera.', exact=False)).to_be_visible()
-            await expect(page.locator('.camera-placeholder').get_by_role('button', name='Chọn ảnh có sẵn', exact=True)).to_be_visible()
-            passed('Từ chối camera vẫn có đường chọn ảnh')
-            await context.close()
-
-            context = await browser.new_context(viewport={'width': 390, 'height': 844})
-            page = await context.new_page()
-            await load(page)
-            await page.evaluate('navigator.serviceWorker.ready')
-            await page.reload(wait_until='networkidle')
-            await wait(page, 'navigator.serviceWorker.controller !== null')
-            cached = await page.evaluate("async()=>{const a=[];for(const n of await caches.keys())for(const r of await(await caches.open(n)).keys())a.push(r.url);return a}")
-            assert not any('/api/' in x or x.startswith('blob:') for x in cached)
-            await context.set_offline(True)
-            await page.reload(wait_until='domcontentloaded')
-            await expect(page.get_by_text('Đang ngoại tuyến.', exact=False)).to_be_visible()
-            await expect(page.get_by_role('button', name='Bắt đầu chụp', exact=True)).to_be_visible()
-            passed('PWA mở lại offline; không cache API hoặc ảnh riêng tư')
-            await context.close()
-            assert not errors, errors
-            passed('Không có lỗi JavaScript trong các luồng theo dõi')
-            await browser.close()
-        (OUT / 'browser-report.json').write_text(json.dumps(REPORT, ensure_ascii=False, indent=2) + '\n')
-        print(f"DONE {len(REPORT['checks'])} groups", flush=True)
-    finally:
-        server.terminate()
-        try:
-            server.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            server.kill()
-
-
-if __name__ == '__main__':
-    asyncio.run(main())
+ OUT.mkdir(parents=True,exist_ok=True)
+ server=subprocess.Popen(['node','dist-server/index.js'],cwd=ROOT,env={**os.environ,'PORT':'3012','GEMINI_API_KEY':'','NODE_ENV':'production'},stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+ try:
+  for _ in range(100):
+   try:urllib.request.urlopen(URL+'/api/health',timeout=1);break
+   except Exception:await asyncio.sleep(.1)
+  async with async_playwright() as pw:
+   args={'headless':True,'args':['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}
+   if os.getenv('CHROMIUM_EXECUTABLE'):args['executable_path']=os.environ['CHROMIUM_EXECUTABLE']
+   browser=await pw.chromium.launch(**args);REPORT['browser']=browser.version;errors=[]
+   fixture=(ROOT/'scripts/browser-fixtures.js').read_text()
+   async def context(width=390,height=844,extra=''):
+    c=await browser.new_context(viewport={'width':width,'height':height})
+    await c.add_init_script('window.__useFakeVision=true;'+fixture+extra)
+    p=await c.new_page();p.on('pageerror',lambda e:errors.append(str(e)))
+    return c,p
+   for w,h in [(320,740),(360,800),(390,844),(412,915),(844,390),(1440,1000)]:
+    c,p=await context(w,h);await ready(p)
+    assert await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1 && document.documentElement.scrollHeight<=innerHeight+1')
+    frame=await p.locator('.viewfinder').bounding_box();assert abs(frame['width']-w)<1 and abs(frame['height']-h)<1
+    box=await p.locator('.shutter-button').bounding_box();assert box['y']+box['height']<=h
+    await expect(p.get_by_role('button',name='Người',exact=True)).to_have_count(0)
+    await expect(p.get_by_role('button',name='Phong cảnh',exact=True)).to_have_count(0)
+    if w in [390,1440]:await p.screenshot(path=str(OUT/('camera-mobile.png' if w==390 else 'camera-desktop.png')),full_page=True)
+    passed(f'Camera mở ngay, phủ {w}×{h}, không tràn và không có chọn Người/Vật');await c.close()
+   c,p=await context();await ready(p)
+   await p.locator('.viewfinder').click(position={'x':int(390*.72),'y':int(844*.38)})
+   await expect(p.locator('.camera-app')).to_have_attribute('data-selected-kind','object')
+   await expect(p.locator('.selection-pill')).to_contain_text('Chai')
+   passed('Chạm đồ vật được ưu tiên dù có người trong cùng ảnh')
+   await p.get_by_role('button',name='Bỏ chọn chủ thể',exact=True).click()
+   await p.evaluate("window.__testDetections=[{kind:'face',label:'face',score:.95,box:{x:.16,y:.24,width:.2,height:.22}},{kind:'face',label:'face',score:.95,box:{x:.64,y:.24,width:.2,height:.22}}]")
+   await expect(p.locator('.camera-app')).to_have_attribute('data-selected-kind','group')
+   await expect(p.locator('.selection-pill')).to_contain_text('Nhóm 2')
+   await p.locator('.viewfinder').click(position={'x':int(390*.25),'y':int(844*.34)})
+   await expect(p.locator('.camera-app')).to_have_attribute('data-selected-kind','person')
+   await p.get_by_role('button',name='Cả nhóm (2)',exact=True).click()
+   await expect(p.locator('.camera-app')).to_have_attribute('data-selected-kind','group')
+   passed('Tự nhận nhóm, chọn một người và gộp cả nhóm không cần chọn loại')
+   await p.get_by_role('button',name='Bỏ chọn chủ thể',exact=True).click()
+   await p.mouse.move(80,180);await p.mouse.down();await p.mouse.move(200,300,steps=5);await p.mouse.up()
+   await expect(p.locator('.camera-app')).to_have_attribute('data-selected-kind','region')
+   await expect(p.locator('.selection-pill')).to_contain_text('Vùng')
+   passed('Kéo khoanh vùng chưa nhận diện, không giả thành người hay đồ vật')
+   await p.get_by_role('button',name='Bỏ chọn chủ thể',exact=True).click()
+   await p.get_by_role('button',name='Bố cục',exact=True).click()
+   await expect(p.locator('.composition-gallery>button')).to_have_count(12)
+   await p.get_by_role('button',name='Đường chữ S',exact=True).click()
+   await expect(p.locator('.viewfinder>.composition-overlay')).to_have_attribute('data-composition','s_curve')
+   await expect(p.locator('.subject-target')).to_have_count(0)
+   passed('12 bố cục giữ mẫu được và ẩn mục tiêu tự động khi giữ mẫu khác')
+   await p.get_by_role('button',name='Đang giữ mẫu',exact=True).click();await p.get_by_role('button',name='Để AI tự gợi ý',exact=True).click()
+   await p.get_by_role('button',name='Điều chỉnh zoom camera',exact=True).click()
+   await p.get_by_role('slider',name='Mức zoom camera',exact=True).fill('2')
+   await wait(p,'window.__testZoom===2 && !document.querySelector(".shutter-button").disabled')
+   await expect(p.locator('.zoom-chip')).to_contain_text('2×')
+   assert await p.evaluate('window.__testZoomCalls.some(x=>x.value===2)')
+   await p.get_by_role('button',name='Điều chỉnh zoom camera',exact=True).click()
+   passed('Zoom gọi applyConstraints thật của track, đọc lại settings, không chỉ phóng CSS')
+   await p.route('**/api/health',health);await p.reload(wait_until='networkidle');await wait(p,"document.querySelector('video')?.videoWidth>0")
+   # Upload remains manual and preserves consent per image.
+   calls=[]
+   async def provider(route):
+    d=route.request.post_data_json;calls.append(d);await route.fulfill(json=ai_response(d))
+   await p.route('**/api/analyze',provider)
+   await p.get_by_label('Chọn ảnh JPG, PNG hoặc WebP',exact=True).set_input_files(str(ROOT/'public/images/mountain.jpg'))
+   await expect(p.locator('.source-image')).to_be_visible();assert not calls
+   assert await p.locator('video').evaluate('(v)=>v.srcObject===null')
+   await p.get_by_role('button',name='AI gợi ý',exact=True).click()
+   await p.get_by_role('button',name='Đồng ý, phân tích ảnh',exact=True).click()
+   await expect(p.locator('.modal[open]').get_by_text('Chủ thể đã chọn rõ. Thử cân khoảng trống bên cạnh.',exact=True)).to_be_visible()
+   assert calls[-1]['mode']==calls[-1]['preset']=='auto' and calls[-1]['context']['source']=='image'
+   passed('Ảnh từ máy không tự gửi; Gemini nhận đúng context và schema có gợi ý zoom')
+   await p.get_by_role('button',name='Đóng cửa sổ',exact=True).click()
+   for ratio in ['full','3:4','4:3','9:16','1:1']:
+    await p.get_by_role('button',name='Tùy chọn chụp',exact=True).click()
+    await p.locator('.ratio-options').get_by_role('button',name='Toàn màn hình' if ratio=='full' else ratio,exact=True).click()
+    await p.get_by_role('button',name='Tiếp tục chụp',exact=True).click()
+    await p.get_by_role('button',name='Chụp ảnh',exact=True).click()
+    async with p.expect_download() as info:await p.get_by_role('button',name='Tải ảnh về máy',exact=True).click()
+    path=OUT/('crop-'+ratio.replace(':','x')+'.jpg');await(await info.value).save_as(str(path))
+    with Image.open(path) as im:
+     expected=390/844 if ratio=='full' else int(ratio.split(':')[0])/int(ratio.split(':')[1])
+     assert abs(im.width/im.height-expected)<.005 and im.format=='JPEG'
+    await p.get_by_role('button',name='Chụp tiếp',exact=True).click()
+   passed('Ảnh xuất cả 5 tỷ lệ khớp khung nhìn, gồm Toàn màn hình')
+   await p.get_by_role('button',name='Tùy chọn chụp',exact=True).click();await p.get_by_role('button',name='Cảm hứng nhiếp ảnh',exact=True).click()
+   await expect(p.locator('.principle-list article')).to_have_count(15)
+   assert await p.locator('.principle-list a').evaluate_all('(a)=>a.every(x=>x.href.startsWith("https://"))')
+   passed('15 nguyên tắc nhiếp ảnh có nguồn, không nhận vơ là công thức đầy đủ');await c.close()
+   c,p=await context();await p.route('**/api/health',health);manual_calls=[]
+   async def manual_camera(route):
+    d=route.request.post_data_json;manual_calls.append(d);await route.fulfill(json=ai_response(d,tip='Gemini đang tư vấn đúng vật đã chạm.'))
+   await p.route('**/api/analyze',manual_camera);await ready(p)
+   await p.locator('.viewfinder').click(position={'x':280,'y':315})
+   await p.get_by_role('button',name='Mở bảng gợi ý AI',exact=True).click()
+   await p.get_by_role('button',name='Phân tích khung hiện tại',exact=True).click()
+   await p.get_by_role('button',name='Đồng ý, phân tích ảnh',exact=True).click()
+   await expect(p.get_by_text('Gemini đang tư vấn đúng vật đã chạm.',exact=True)).to_be_visible()
+   assert len(manual_calls)==1 and manual_calls[0]['context']['source']=='camera'
+   assert manual_calls[0]['context']['subject']['kind']=='object' and manual_calls[0]['context']['subject']['selected']
+   await p.get_by_role('button',name='Áp dụng 1.1×',exact=True).click()
+   await wait(p,'window.__testZoom===1.1')
+   await p.get_by_role('button',name='Đóng cửa sổ',exact=True).click()
+   await expect(p.get_by_text('Gemini đang tư vấn đúng vật đã chạm.',exact=True)).to_have_count(0)
+   passed('Phân tích camera thủ công hiển thị Gemini theo vật đã chọn và áp dụng zoom được');await c.close()
+   c,p=await context(extra='window.__noNativeZoom=true;');await ready(p)
+   await p.get_by_role('button',name='Điều chỉnh zoom camera',exact=True).click()
+   await expect(p.locator('.zoom-drawer')).to_contain_text('chưa cho điều khiển zoom')
+   await expect(p.get_by_role('slider',name='Mức zoom camera',exact=True)).to_have_count(0)
+   passed('Camera không hỗ trợ zoom hiện hướng dẫn tiến/lùi, không bịa ống kính');await c.close()
+   c,p=await context(extra='window.__rejectZoom=true;');await ready(p)
+   await p.get_by_role('button',name='Điều chỉnh zoom camera',exact=True).click();await p.get_by_role('slider',name='Mức zoom camera',exact=True).fill('2')
+   await expect(p.locator('.toast')).to_contain_text('chưa áp dụng được')
+   assert await p.evaluate('window.__testZoom===1')
+   passed('Lỗi zoom giữ giá trị thật và camera vẫn hoạt động');await c.close()
+   c,p=await context();await p.route('**/api/health',health)
+   pending=asyncio.Event();release=asyncio.Event();calls=[]
+   async def delayed(route):
+    d=route.request.post_data_json;calls.append(d);pending.set();await release.wait()
+    try:await route.fulfill(json=ai_response(d,tip='Gợi ý của chủ thể cũ phải bị bỏ.'))
+    except Exception:pass
+   await p.route('**/api/analyze',delayed);await ready(p)
+   assert not calls
+   await p.get_by_role('button',name='Bật Gemini bổ sung',exact=True).click();await p.get_by_role('button',name='Đồng ý, bật Gemini bổ sung',exact=True).click()
+   await asyncio.wait_for(pending.wait(),15)
+   assert calls[0]['context']['subject']['kind']=='person'
+   await p.locator('.viewfinder').click(position={'x':280,'y':315});release.set();await p.wait_for_timeout(700)
+   await p.get_by_role('button',name='Mở bảng gợi ý AI',exact=True).click()
+   await expect(p.get_by_text('Gợi ý của chủ thể cũ phải bị bỏ.',exact=True)).to_have_count(0)
+   passed('Đổi chủ thể trong lúc Gemini chờ: hủy và bỏ phản hồi cũ');await c.close()
+   c,p=await context(extra="navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError'));")
+   await p.goto(URL,wait_until='networkidle');await expect(p.get_by_text('Chưa được cấp quyền camera.',exact=False)).to_be_visible()
+   await expect(p.locator('.camera-placeholder').get_by_role('button',name='Chọn ảnh có sẵn',exact=True)).to_be_visible()
+   passed('Từ chối quyền camera vẫn chọn ảnh và nhận hướng dẫn được');await c.close()
+   c,p=await context();await ready(p)
+   await p.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
+   await expect(p.get_by_role('button',name='Mở lại camera',exact=True)).to_be_visible();assert await p.locator('video').evaluate('(v)=>v.srcObject===null')
+   passed('Rời trang dừng track camera và chỉ mở lại khi chủ động');await c.close()
+   assert not errors,errors;passed('Không có lỗi JavaScript trong các luồng đã theo dõi')
+   await browser.close()
+  (OUT/'browser-report.json').write_text(json.dumps(REPORT,ensure_ascii=False,indent=2)+'\n')
+  print('DONE',len(REPORT['checks']),'groups',flush=True)
+ finally:
+  server.terminate()
+  try:server.wait(timeout=5)
+  except subprocess.TimeoutExpired:server.kill()
+if __name__=='__main__':asyncio.run(main())

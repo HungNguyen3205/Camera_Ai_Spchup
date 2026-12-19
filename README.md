@@ -1,6 +1,6 @@
 # Góc Đẹp AI
 
-**Mỗi khoảnh khắc, một góc đẹp.** Web app tiếng Việt hướng dẫn chụp người, phong cảnh và người trong cảnh, với các đường bố cục trực tiếp trên camera. Chạy bằng Chrome Android, có thể thêm vào màn hình chính.
+**Mỗi khoảnh khắc, một góc đẹp.** Web app tiếng Việt mở thẳng camera toàn màn hình, tự gợi ý bố cục cho người, đồ vật, nhóm người và phong cảnh. Chạm chọn điểm nhấn, nhận hướng dẫn zoom/khoảng cách ngay trên khung ngắm. Chạy bằng Chrome Android, có thể thêm vào màn hình chính.
 
 ## Triển khai HTTPS để mở trên điện thoại
 
@@ -9,16 +9,26 @@
 1. Mở nút Deploy, kết nối GitHub và chọn repository này. Blueprint `render.yaml` phục vụ cả giao diện và API.
 2. Nhập **GEMINI_API_KEY trong dashboard hosting**, không gửi vào chat hay commit lên Git.
 3. Kiểm tra **GEMINI_MODEL** theo quyền truy cập của tài khoản, mặc định `gemini-3.1-flash-lite` (đối chiếu tài liệu ngày 18/12/2026).
-4. Sau khi deploy, mở URL **HTTPS** được hosting cung cấp trên Android; cho phép camera và thử Người/Phong cảnh.
+4. Sau khi deploy, mở URL **HTTPS** được hosting cung cấp trên Android; cho phép Camera. Ứng dụng mở ở Tự động; không cần chọn Người/Vật/Phong cảnh.
 5. Trong menu Chrome, chọn Thêm vào màn hình chính/Cài đặt ứng dụng nếu có.
 
 Blueprint chọn Render Free nếu tài khoản còn đủ điều kiện; kiểm tra chính sách gói trước khi xác nhận. Hosting và quota Gemini có thể phát sinh phí khi vượt hạn mức; không bảo đảm miễn phí vô hạn. **GitHub Pages không chạy được backend bảo vệ API key của dự án này.**
 
+## Camera chính toàn màn hình — phiên bản 1.3
+
+- Mở link HTTPS trong Chrome Android, cấp quyền Camera. Giao diện chính là khung ngắm, mặc định **Tự động**, tỷ lệ **Toàn màn hình** theo kích thước thực tế; không còn màn chọn Người/Vật.
+- Chạm vào người hoặc đồ vật được nhận để khóa chủ thể. Nhiều người được gộp thành nhóm; có thể chạm từng người hoặc dùng **Cả nhóm**. Việc gộp dựa trên những người đang được model nhìn thấy, không bảo đảm đã thấy mọi người bị khuất/cắt ngoài ảnh.
+- Kéo để khoanh vùng vật chưa nhận được. Vùng này được ghi là **chưa xác định**, để Gemini xem thêm; đây là vùng cố định, cần chọn lại khi lia máy hoặc thay đổi zoom.
+- Khóa chủ thể dùng liên kết hình học giữa các lượt nhận. Mất dấu thì ứng dụng yêu cầu chọn lại, không tự chọn người lớn nhất thay thế. Đây không phải nhận danh tính hay theo dõi lại người đã đi khuất.
+- Các nút kính lúp, thanh trượt và chụm hai ngón điều khiển camera qua `MediaStreamTrack.applyConstraints` khi track cung cấp khả năng zoom và mức hiện tại. Đọc lại settings sau thao tác; không phóng CSS để giả zoom. Không tự hứa có 0.5×, camera siêu rộng hoặc zoom quang học.
+- AI đề nghị mở rộng/thu hẹp khung hoặc tiến/lùi. Chạm **Thử…** để áp dụng mức zoom có hỗ trợ; AI không tự thay đổi camera. Nếu camera không cho zoom hoặc đã tới giới hạn, dùng hướng dẫn đổi khoảng cách. Di chuyển máy mới thay đổi phối cảnh; zoom chỉ đổi cách lấy khung.
+- Nút **Mở camera gốc để lấy ảnh** là lời gợi ý cho trình duyệt mở trình chọn/chụp ảnh của hệ thống. Web không chèn lớp hướng dẫn AI vào ứng dụng Camera mặc định của hãng.
+
 ## Nhận hình và gợi ý ngay trên thiết bị
 
-1. Mở camera ở **Tự động** mặc định. Không cần chọn đúng Người/Phong cảnh.
+1. Camera mở ngay ở **Tự động**. Không cần chọn loại chủ thể hoặc kiểu chụp.
 2. Lần đầu website tải bộ nhận hình khoảng 20 MB (dung lượng tài nguyên chưa nén). Sau khi sẵn sàng, MediaPipe BlazeFace và EfficientDet-Lite0 chạy trong Web Worker, xử lý ảnh ngay trên điện thoại. Không cần Gemini key cho phần này.
-3. Khung nhận người/khuôn mặt/điểm nhấn, dấu đặt chủ thể và hướng dẫn căn ảnh cập nhật theo từng lượt xử lý tại máy. Không có chu kỳ chờ 12 giây cho phần hướng dẫn này. Bộ lập lịch hướng tới tối đa khoảng 8 lượt/giây, tự giảm nhịp theo thời gian suy luận; đây là mục tiêu điều phối, không cam kết FPS/độ trễ trên mọi Android.
+3. Khung nhận người/khuôn mặt/đồ vật/nhóm, dấu đặt chủ thể và hướng dẫn căn ảnh cập nhật theo từng lượt xử lý tại máy. Không có chu kỳ chờ 12 giây cho phần hướng dẫn này. Bộ lập lịch hướng tới tối đa khoảng 8 lượt/giây, tự giảm nhịp theo thời gian suy luận; đây là mục tiêu điều phối, không cam kết FPS/độ trễ trên mọi Android.
 4. Với cảnh không nhận được vật thể, ứng dụng dùng độ sáng/cạnh tương phản để gợi ý nhanh 1/3, đường chéo hoặc khung trong khung. Model vật thể không phải model đánh giá thẩm mỹ toàn cảnh; không tự nhận chính xác mọi đường cong, cảnh núi, mặt nước hoặc mọi bố cục nghệ thuật.
 5. Chọn một mẫu trong **12 bố cục** để giữ mẫu; **Tự gợi ý** để ứng dụng chọn lại. Khi giữ mẫu thủ công, dấu mục tiêu tự động được ẩn để không mâu thuẫn với mẫu đã chọn. Có thể lật hướng hoặc ẩn toàn bộ đường căn.
 6. Chụp và tải JPEG hoặc chia sẻ. Ảnh xuất giữ đúng crop/lật gương như preview, không có hộp nhận dạng hay chữ hướng dẫn.
@@ -31,20 +41,26 @@ Bộ mẫu: 1/3, xoắn ốc vàng, đường chéo, kim tự tháp, chữ S, ch
 
 ## Gemini bổ sung (tùy chọn)
 
-**Bật Gemini bổ sung** nếu muốn nhận xét chi tiết về ánh sáng/bố cục ngoài hướng dẫn tại máy. Ảnh chỉ được tự gửi sau lần đồng ý riêng cho tính năng này; đồng ý gửi ảnh thủ công trước đây không thay thế quyền gửi định kỳ. Người dùng có thể tắt bất cứ lúc nào.
+**Bật Gemini bổ sung** nếu muốn nhận xét chi tiết về ánh sáng, bố cục và zoom/khoảng cách ngoài hướng dẫn tại máy. Ảnh gửi kèm vùng chủ thể đã chọn, các hộp thành viên nhóm và khả năng/mức zoom hiện tại để Gemini ưu tiên đúng điểm nhấn. Không tự điều khiển zoom theo lời model; mức đề xuất được giới hạn theo camera thực tế. Ảnh chỉ được tự gửi sau lần đồng ý riêng cho tính năng này; đồng ý gửi ảnh thủ công trước đây không thay thế quyền gửi định kỳ. Người dùng có thể tắt bất cứ lúc nào.
 
 Nhịp Gemini vẫn mặc định không nhanh hơn 12 giây/lần, chỉ một yêu cầu đang chờ và bỏ qua cảnh ít thay đổi; phần nhận hình tức thời phía trên hoạt động độc lập. Gemini không quyết định nhịp cập nhật khung hướng dẫn chính; bố cục Gemini đề xuất xuất hiện như lựa chọn bổ sung có thể chạm để thử. Lỗi quota nghỉ ít nhất 65 giây, lỗi key/model ngừng gọi đến khi sửa và tải lại. Hạn mức Google phụ thuộc model/tài khoản/project, không được bảo đảm bởi hạn mức ứng dụng.
 
-Ảnh tải từ thiết bị chỉ được gửi Gemini khi bấm **AI gợi ý**. Camera/nhận hình tại máy vẫn dùng được khi không có key, mất mạng (nếu model đã cache) hoặc Gemini chưa phản hồi.
+Ảnh tải từ thiết bị chỉ được gửi Gemini khi bấm **AI gợi ý**. Với camera, có thể mở bảng gợi ý rồi bấm **Phân tích khung hiện tại** để nhận xét thủ công; kết quả này chỉ hiện trong bảng cho khung đã phân tích. Camera/nhận hình tại máy vẫn dùng được khi không có key, mất mạng (nếu model đã cache) hoặc Gemini chưa phản hồi.
+
+## Nguyên tắc nhiếp ảnh có nguồn
+
+Có **15 nguyên tắc được biên soạn từ 8 nguồn** của Nikon, Magnum Photos và The Ansel Adams Gallery, gắn với thực hành của Tamara Lackey, Corey Rich, Dave Black, Tom Bol, Alex Webb, Henri Cartier-Bresson và Ansel Adams. Mở **Tùy chọn → Cảm hứng nhiếp ảnh** để đọc và xem nguồn. Nội dung được đưa vào chỉ dẫn Gemini và liên kết với gợi ý liên quan; không phải huấn luyện lại model.
+
+Đây là tuyển chọn về chủ thể, khoảng trống, đường dẫn, hậu cảnh, hình học, nhiều lớp và khoảnh khắc; không phải tất cả công thức nhiếp ảnh. Không sao chép ảnh tác phẩm, không nhận bảo chứng của các tác giả, không cam kết mọi ảnh đều đẹp/độc đáo. Chi tiết tại [docs/PHOTOGRAPHY.md](docs/PHOTOGRAPHY.md).
 
 ## Chức năng khác
 
 - Giao diện tiếng Việt, đen than phối cam ấm và xanh ngọc; font phục vụ tại chỗ.
-- Camera trước/sau, crop 3:4, 4:3, 9:16, 1:1; chọn ảnh JPG/PNG/WebP.
+- Camera trước/sau, Toàn màn hình và crop 3:4, 4:3, 9:16, 1:1; chọn ảnh JPG/PNG/WebP.
 - Ảnh tải từ thiết bị chỉ gửi khi bấm **AI gợi ý**, không tự gửi hàng loạt.
 - Kết quả JSON được kiểm tra ở server; khóa Gemini chỉ ở server, không nằm trong frontend.
 - Không có key vẫn dùng camera, các khung bố cục và tải ảnh; không làm giả kết quả Gemini.
-- Giữ lựa chọn chế độ, tỷ lệ, camera và lưới khi Chụp tiếp. Tối đa bốn ảnh giữ tạm trong phiên.
+- Giữ tỷ lệ, hướng camera, mẫu bố cục và lưới khi Chụp tiếp. Tối đa bốn ảnh giữ tạm trong phiên.
 - PWA cache giao diện, không cache API/ảnh người dùng; Gemini cần mạng.
 
 ## Phát triển bằng máy tính cấu hình vừa/nhẹ

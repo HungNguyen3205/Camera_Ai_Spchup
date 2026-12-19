@@ -6,7 +6,7 @@ import {
   type Detection,
 } from '@mediapipe/tasks-vision';
 import { inspectPixels } from '../lib/live';
-import { normalizedBox, type SightDetection } from '../lib/vision';
+import { boxIou, normalizedBox, type SightDetection } from '../lib/vision';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let faces: FaceDetector | null = null,
@@ -15,6 +15,8 @@ let previous: Uint8Array | undefined;
 let canvas: OffscreenCanvas | null = null;
 let previousSize = '';
 let initializing: Promise<void> | null = null;
+let faceClock = 0;
+let faceTile: OffscreenCanvas | null = null;
 const assets = new URL('/vision/mp-1.4.0-v1/', scope.location.origin).href;
 async function initialize() {
   const files = await FilesetResolver.forVisionTasks(assets.replace(/\/$/, ''), true);
@@ -30,7 +32,7 @@ async function initialize() {
     baseOptions: { modelAssetPath: assets + 'objects.tflite', delegate: 'CPU' },
     runningMode: 'VIDEO',
     scoreThreshold: 0.55,
-    maxResults: 5,
+    maxResults: 8,
   });
   scope.postMessage({ type: 'ready' });
 }
@@ -46,6 +48,49 @@ function mapDetection(d: Detection, w: number, h: number, face: boolean): SightD
     box,
     anchor: eyes ? { x: (eyes[0].x + eyes[1].x) / 2, y: (eyes[0].y + eyes[1].y) / 2 } : undefined,
   };
+}
+function detectFaces(bitmap: ImageBitmap, timestamp: number): SightDetection[] {
+  const w = bitmap.width,
+    h = bitmap.height;
+  const stamp = () => (faceClock = Math.max(timestamp, faceClock + 1));
+  const found = faces!
+    .detectForVideo(bitmap, stamp())
+    .detections.map((d) => mapDetection(d, w, h, true))
+    .filter((d): d is SightDetection => !!d);
+  // Square overlapping tiles preserve small faces on a tall/fullscreen frame.
+  // Only the face detector is tiled; object coordinates remain on the full image.
+  if (Math.max(w, h) / Math.min(w, h) > 1.2) {
+    const side = Math.min(w, h),
+      long = Math.max(w, h),
+      vertical = h > w;
+    if (!faceTile || faceTile.width !== side) faceTile = new OffscreenCanvas(side, side);
+    const ctx = faceTile.getContext('2d')!;
+    for (const start of [0, Math.round((long - side) / 2), long - side]) {
+      const x = vertical ? 0 : start,
+        y = vertical ? start : 0;
+      ctx.drawImage(bitmap, x, y, side, side, 0, 0, side, side);
+      for (const d of faces!.detectForVideo(faceTile, stamp()).detections) {
+        const local = mapDetection(d, side, side, true);
+        if (!local) continue;
+        found.push({
+          ...local,
+          box: {
+            x: (x + local.box.x * side) / w,
+            y: (y + local.box.y * side) / h,
+            width: (local.box.width * side) / w,
+            height: (local.box.height * side) / h,
+          },
+          anchor: local.anchor
+            ? { x: (x + local.anchor.x * side) / w, y: (y + local.anchor.y * side) / h }
+            : undefined,
+        });
+      }
+    }
+  }
+  const unique: SightDetection[] = [];
+  for (const d of found.sort((a, b) => b.score - a.score))
+    if (!unique.some((p) => boxIou(p.box, d.box) > 0.3)) unique.push(d);
+  return unique;
 }
 scope.onmessage = async (event: MessageEvent) => {
   const data = event.data;
@@ -71,12 +116,10 @@ scope.onmessage = async (event: MessageEvent) => {
     const start = performance.now(),
       w = bitmap.width,
       h = bitmap.height;
-    const foundFaces = faces.detectForVideo(bitmap, data.timestamp).detections;
-    const foundObjects = foundFaces.length
-      ? []
-      : objects.detectForVideo(bitmap, data.timestamp).detections;
+    const foundFaces = detectFaces(bitmap, data.timestamp);
+    const foundObjects = objects.detectForVideo(bitmap, data.timestamp).detections;
     const detections = [
-      ...foundFaces.map((d) => mapDetection(d, w, h, true)),
+      ...foundFaces,
       ...foundObjects.map((d) => mapDetection(d, w, h, false)),
     ].filter((d): d is SightDetection => !!d);
     const smallH = Math.round((96 * h) / w),

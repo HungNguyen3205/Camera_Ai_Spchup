@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { cropRect, ratios, type Ratio } from '../lib/geometry';
 import type { SourceImage } from '../lib/images';
 import { inspectPixels, frameDistance } from '../lib/live';
-import { adviseScene, smoothSubject, type InstantAdvice } from '../lib/vision';
+import { adviseScene, smoothSubject, type InstantAdvice, type SightResult } from '../lib/vision';
 import { acquireVision, resetVision } from '../lib/vision-client';
 
 type Options = {
@@ -12,6 +12,7 @@ type Options = {
   mirror: boolean;
   ratio: Ratio;
   paused: boolean;
+  contextKey?: string;
 };
 export function useInstantVision(options: Options) {
   const latest = useRef(options);
@@ -20,8 +21,11 @@ export function useInstantVision(options: Options) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'fallback'>('loading');
   const [latency, setLatency] = useState<number | null>(null);
   const [retry, setRetry] = useState(0);
+  const [sight, setSight] = useState<SightResult | null>(null);
+  const aspect = ratios[options.ratio];
   useEffect(() => {
     setAdvice(null);
+    setSight(null);
     setLatency(null);
     if (!options.ready) return;
     if (!window.Worker || !window.OffscreenCanvas || !window.createImageBitmap) {
@@ -81,6 +85,7 @@ export function useInstantVision(options: Options) {
       if (document.hidden) {
         previous = null;
         setAdvice(null);
+        setSight(null);
       }
     };
     document.addEventListener('visibilitychange', hide);
@@ -124,6 +129,7 @@ export function useInstantVision(options: Options) {
           ) {
             previous = null;
             setAdvice(null);
+            setSight(null);
           } else {
             const next = adviseScene(result.detections, result.sample, previous?.target);
             if (next.subject)
@@ -133,6 +139,7 @@ export function useInstantVision(options: Options) {
                 result.sample.motion,
               );
             previous = next;
+            setSight(result);
             setAdvice(next);
             setStatus('ready');
             setLatency(Math.round(performance.now() - result.capturedAt));
@@ -171,11 +178,20 @@ export function useInstantVision(options: Options) {
       document.removeEventListener('visibilitychange', hide);
       release();
     };
-  }, [options.ready, options.ratio, options.mirror, options.source?.url, retry]);
+  }, [
+    options.ready,
+    options.ratio,
+    aspect,
+    options.mirror,
+    options.source?.url,
+    options.contextKey,
+    retry,
+  ]);
   return {
     advice,
     status,
     latency,
+    sight,
     retry: () => {
       resetVision();
       setRetry((n) => n + 1);

@@ -58,7 +58,7 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
     res.json({
       status: 'ok',
       aiConfigured: !!config.key,
-      version: '1.2.0',
+      version: '1.3.0',
       autoIntervalMs: Math.max(12000, Math.ceil(60000 / config.limit) + 1000),
     }),
   );
@@ -144,6 +144,7 @@ export function createApp(options: { config?: Config; provider?: Provider; dist?
       if (!res.destroyed)
         res.json({
           frameId: parsed.data.frameId,
+          contextTag: parsed.data.context?.tag ?? null,
           analyzedAt: new Date().toISOString(),
           analysis: value.data,
         });

@@ -1,4 +1,23 @@
-export const ratios = { '3:4': 3 / 4, '4:3': 4 / 3, '9:16': 9 / 16, '1:1': 1 } as const;
+let screenRatio = typeof window === 'undefined' ? 9 / 16 : window.innerWidth / window.innerHeight;
+export function setScreenRatio(width: number, height: number) {
+  if (width > 0 && height > 0) screenRatio = width / height;
+}
+export const ratios = {
+  get full() {
+    return screenRatio;
+  },
+  '3:4': 3 / 4,
+  '4:3': 4 / 3,
+  '9:16': 9 / 16,
+  '1:1': 1,
+} as const;
+export const ratioLabels: Record<keyof typeof ratios, string> = {
+  full: 'Toàn màn hình',
+  '3:4': '3:4',
+  '4:3': '4:3',
+  '9:16': '9:16',
+  '1:1': '1:1',
+};
 export type Ratio = keyof typeof ratios;
 export function cropRect(w: number, h: number, r: number) {
   if (w <= 0 || h <= 0 || r <= 0) throw new Error('Ảnh chưa sẵn sàng.');

@@ -1,99 +1,92 @@
 {
-  "browser": "158.0.8127.0",
   "realGeminiTested": false,
   "physicalAndroidTested": false,
+  "nativeZoomHardwareTested": false,
   "checks": [
     {
-      "name": "Trang đầu 1440×1000: chế độ Tự động và không tràn ngang",
+      "name": "Camera mở ngay, phủ 320×740, không tràn và không có chọn Người/Vật",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 320×740: chế độ Tự động và không tràn ngang",
+      "name": "Camera mở ngay, phủ 360×800, không tràn và không có chọn Người/Vật",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 360×800: chế độ Tự động và không tràn ngang",
+      "name": "Camera mở ngay, phủ 390×844, không tràn và không có chọn Người/Vật",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 390×844: chế độ Tự động và không tràn ngang",
+      "name": "Camera mở ngay, phủ 412×915, không tràn và không có chọn Người/Vật",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 412×915: chế độ Tự động và không tràn ngang",
+      "name": "Camera mở ngay, phủ 844×390, không tràn và không có chọn Người/Vật",
       "status": "passed"
     },
     {
-      "name": "Trang đầu 844×390: chế độ Tự động và không tràn ngang",
+      "name": "Camera mở ngay, phủ 1440×1000, không tràn và không có chọn Người/Vật",
       "status": "passed"
     },
     {
-      "name": "Chọn ảnh có bố cục ngay, không mở camera hoặc tự gửi ảnh",
+      "name": "Chạm đồ vật được ưu tiên dù có người trong cùng ảnh",
       "status": "passed"
     },
     {
-      "name": "Camera nhỏ 320–390px giữ nút chụp/AI trong màn hình",
+      "name": "Tự nhận nhóm, chọn một người và gộp cả nhóm không cần chọn loại",
       "status": "passed"
     },
     {
-      "name": "12 mẫu có thể chọn và lật hướng trực tiếp trên khung ảnh",
+      "name": "Kéo khoanh vùng chưa nhận diện, không giả thành người hay đồ vật",
       "status": "passed"
     },
     {
-      "name": "Ảnh tĩnh tự nhận cảnh, dùng bố cục Gemini trả về và nén đúng kích thước",
+      "name": "12 bố cục giữ mẫu được và ẩn mục tiêu tự động khi giữ mẫu khác",
       "status": "passed"
     },
     {
-      "name": "Cả 4 tỷ lệ xuất JPEG đúng crop; nút chụp/AI trong tầm nhìn trên mobile",
+      "name": "Zoom gọi applyConstraints thật của track, đọc lại settings, không chỉ phóng CSS",
       "status": "passed"
     },
     {
-      "name": "Camera xoay ngang cùng bộ bố cục không tràn",
+      "name": "Ảnh từ máy không tự gửi; Gemini nhận đúng context và schema có gợi ý zoom",
       "status": "passed"
     },
     {
-      "name": "Thiếu key vẫn có camera và bố cục trực tiếp; không xin micro",
+      "name": "Ảnh xuất cả 5 tỷ lệ khớp khung nhìn, gồm Toàn màn hình",
       "status": "passed"
     },
     {
-      "name": "Đổi camera, lật gương, rời trang dừng track và mở lại được",
+      "name": "15 nguyên tắc nhiếp ảnh có nguồn, không nhận vơ là công thức đầy đủ",
       "status": "passed"
     },
     {
-      "name": "Đồng ý cũ không thay thế quyền gửi ảnh tự động: chưa đồng ý không gọi API",
+      "name": "Phân tích camera thủ công hiển thị Gemini theo vật đã chọn và áp dụng zoom được",
       "status": "passed"
     },
     {
-      "name": "Gemini tùy chọn tự nhận cảnh sau một lần đồng ý, không chặn bố cục tại máy",
+      "name": "Camera không hỗ trợ zoom hiện hướng dẫn tiến/lùi, không bịa ống kính",
       "status": "passed"
     },
     {
-      "name": "Lia sang cảnh khác tự bỏ gợi ý cũ, trả về bố cục nhanh trên máy",
+      "name": "Lỗi zoom giữ giá trị thật và camera vẫn hoạt động",
       "status": "passed"
     },
     {
-      "name": "Tự cập nhật cảnh mới đúng nhịp ≥12s, hết quota thì nghỉ thay vì gọi dồn",
+      "name": "Đổi chủ thể trong lúc Gemini chờ: hủy và bỏ phản hồi cũ",
       "status": "passed"
     },
     {
-      "name": "Tạm dừng AI vẫn chụp được và giữ trạng thái tạm dừng sau Chụp tiếp",
+      "name": "Từ chối quyền camera vẫn chọn ảnh và nhận hướng dẫn được",
       "status": "passed"
     },
     {
-      "name": "Phản hồi Gemini trễ của cảnh cũ bị loại, không vẽ lên cảnh mới",
+      "name": "Rời trang dừng track camera và chỉ mở lại khi chủ động",
       "status": "passed"
     },
     {
-      "name": "Từ chối camera vẫn có đường chọn ảnh",
-      "status": "passed"
-    },
-    {
-      "name": "PWA mở lại offline; không cache API hoặc ảnh riêng tư",
-      "status": "passed"
-    },
-    {
-      "name": "Không có lỗi JavaScript trong các luồng theo dõi",
+      "name": "Không có lỗi JavaScript trong các luồng đã theo dõi",
       "status": "passed"
     }
-  ]
+  ],
+  "browser": "158.0.8127.0"
 }

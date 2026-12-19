@@ -2,57 +2,59 @@
   "realLocalModelsTested": true,
   "realGeminiTested": false,
   "physicalAndroidTested": false,
+  "nativeZoomHardwareTested": false,
   "checks": [
     {
-      "name": "Model thật nhận người trong video thật; không cần Gemini, không gửi ảnh ra ngoài",
+      "name": "Camera full dùng model thật nhận người, không cần key/Gemini và không gửi ảnh",
       "status": "passed"
     },
     {
-      "name": "Lia chủ thể qua trái/phải: vùng nhận và dấu căn đổi trong dưới 2s, không đợi 12s",
+      "name": "Lia chủ thể: vùng nhận và dấu căn cập nhật theo model thật",
       "status": "passed"
     },
     {
-      "name": "Rời chủ thể thì xóa hộp người; không giữ box ở cảnh mới",
+      "name": "Model thật phân biệt hai người và tự gộp nhóm, không đếm mặt/cơ thể hai lần",
       "status": "passed"
     },
     {
-      "name": "Giữ mẫu thủ công vẫn nhận người, không vẽ dấu căn 1/3 sai trên mẫu khác",
+      "name": "Chạm chọn một người rồi chọn cả nhóm bằng vị trí nhận từ model thật",
       "status": "passed"
     },
     {
-      "name": "Chụp tiếp dùng lại worker đã tải, không phải tải model lại",
+      "name": "Nhóm mất khỏi ảnh thì giữ trạng thái mất dấu, không chuyển bừa chủ thể",
       "status": "passed"
     },
     {
-      "name": "Rời trang dừng camera và xóa chỉ dẫn chủ thể",
+      "name": "Model COCO thật nhận đồ vật/động vật trong ảnh thử, không ép thành người",
       "status": "passed"
     },
     {
-      "name": "Tải lại offline vẫn nhận người bằng model cache; không cache ảnh hoặc API",
+      "name": "Chạm khóa vật được chọn bằng bbox thật",
       "status": "passed"
     },
     {
-      "name": "Lỗi tải model có fallback rõ ràng; camera và các mẫu vẫn dùng được",
+      "name": "Ảnh tải về khớp pixel camera sau zoom, không chứa overlay và không zoom CSS giả",
       "status": "passed"
     },
     {
-      "name": "Không có lỗi JavaScript trong luồng nhận hình thật",
+      "name": "Chụp tiếp tái dùng worker đã tải",
+      "status": "passed"
+    },
+    {
+      "name": "Rời trang dừng camera và xóa hộp nhận chủ thể",
+      "status": "passed"
+    },
+    {
+      "name": "Camera mở lại offline vẫn nhận người; cache không chứa ảnh riêng hoặc API",
+      "status": "passed"
+    },
+    {
+      "name": "Không có lỗi JavaScript trong các luồng nhận hình thật",
       "status": "passed"
     }
   ],
-  "panResponseMs": [
-    352,
-    257,
-    266,
-    88
-  ],
-  "warmFrameMs": [
-    215,
-    14,
-    137,
-    15
-  ],
+  "panResponseMs": [425, 347, 258, 511],
+  "objectFixture": "https://storage.googleapis.com/mediapipe-tasks/object_detector/cat_and_dog.jpg",
   "browser": "158.0.8127.0",
-  "medianPanResponseMs": 261.5,
-  "medianWarmFrameMs": 76.0
+  "previewExportMeanRgbDifference": 0.0
 }

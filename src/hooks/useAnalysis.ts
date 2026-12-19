@@ -5,6 +5,7 @@ import {
   type AnalysisResult,
   type Mode,
   type Preset,
+  type AnalyzeContext,
 } from '../../shared/schema';
 import type { Frame } from '../lib/images';
 export type AnalysisOutcome = {
@@ -29,7 +30,12 @@ export function useAnalysis() {
     setFrame(null);
   }, []);
   const analyze = useCallback(
-    async (f: Frame, mode: Mode, preset: Preset): Promise<AnalysisOutcome> => {
+    async (
+      f: Frame,
+      mode: Mode,
+      preset: Preset,
+      context?: AnalyzeContext,
+    ): Promise<AnalysisOutcome> => {
       if (pending.current) return { canceled: true };
       const current = ++version.current,
         controller = new AbortController();
@@ -56,6 +62,7 @@ export function useAnalysis() {
             mimeType: 'image/jpeg',
             width: f.width,
             height: f.height,
+            ...(context ? { context } : {}),
           }),
         });
         const body = await r.json().catch(() => null);
@@ -72,6 +79,7 @@ export function useAnalysis() {
           });
         const p = responseSchema.safeParse(body);
         if (!p.success) throw new Error('Gợi ý trả về chưa rõ ràng. Hãy thử lại.');
+        if (context && p.data.contextTag !== context.tag) return { canceled: true };
         if (isCurrentResult(f.frameId, p.data.frameId, current, version.current)) {
           const result = {
             ...p.data.analysis,

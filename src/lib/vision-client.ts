@@ -44,7 +44,21 @@ export class VisionClient {
         this.finish();
         reject(new Error('Worker unavailable'));
       };
-      this.worker.postMessage({ type: 'init' });
+      const start = async () => {
+        // Cache models on the first camera visit as well as later visits.
+        if (
+          import.meta.env.PROD &&
+          'serviceWorker' in navigator &&
+          !navigator.serviceWorker.controller
+        ) {
+          await Promise.race([
+            navigator.serviceWorker.ready.catch(() => null),
+            new Promise((resolve) => setTimeout(resolve, 3000)),
+          ]);
+        }
+        if (!this.broken) this.worker.postMessage({ type: 'init' });
+      };
+      void start();
     });
     // The hook also awaits this promise; guard against early abandoned consumers.
     void this.readyPromise.catch(() => {});

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { compositionIds } from './compositions';
+import { principleIds } from './photography';
 export type Mode = 'auto' | 'portrait' | 'landscape';
 export const presets = [
   'auto',
@@ -65,6 +66,31 @@ export const analysisSchema = z
       .nullable()
       .optional()
       .default(null),
+    framing: z
+      .object({
+        action: z.enum(['zoom_in', 'zoom_out', 'step_back', 'step_closer', 'hold', 'none']),
+        amount: z.enum(['slight', 'moderate']),
+        instruction: z.string().trim().min(1).max(180),
+        reason: z.string().trim().min(1).max(240),
+      })
+      .strict()
+      .nullable()
+      .optional()
+      .default(null),
+    subjectAssessment: z
+      .object({
+        kind: z.enum(['person', 'object', 'group', 'unclear']),
+        count: z.number().int().min(0).max(30),
+      })
+      .strict()
+      .nullable()
+      .optional()
+      .default(null),
+    principles: z
+      .array(z.string().refine((v) => principleIds.includes(v as (typeof principleIds)[number])))
+      .max(2)
+      .optional()
+      .default([]),
     overlay: z
       .object({
         type: z.enum(['subject_target', 'horizon']),
@@ -80,6 +106,17 @@ export const analysisSchema = z
       c.addIssue({ code: 'custom', message: 'Thiếu hướng dẫn chính.' });
     if (r.status === 'needs_input' && (r.assessment !== 'unclear' || r.overlay || r.composition))
       c.addIssue({ code: 'custom', message: 'Ảnh chưa rõ không được có tọa độ gợi ý.' });
+    if (r.status === 'needs_input' && r.framing)
+      c.addIssue({ code: 'custom', message: 'Ảnh chưa rõ không được gợi ý zoom.' });
+    if (r.subjectAssessment) {
+      const s = r.subjectAssessment;
+      if (
+        (s.kind === 'group' && s.count < 2) ||
+        (['person', 'object'].includes(s.kind) && s.count !== 1) ||
+        (s.kind === 'unclear' && s.count !== 0)
+      )
+        c.addIssue({ code: 'custom', message: 'Loại chủ thể và số lượng không khớp.' });
+    }
   });
 export type Analysis = z.infer<typeof analysisSchema>;
 export type AnalysisResult = Analysis & { frameId: string; analyzedAt: string };
@@ -96,17 +133,76 @@ export const requestSchema = z
     mimeType: z.literal('image/jpeg'),
     width: z.number().int().min(16).max(1024),
     height: z.number().int().min(16).max(1024),
+    context: z
+      .object({
+        tag: z.string().uuid(),
+        source: z.enum(['camera', 'image']),
+        subject: z
+          .object({
+            kind: z.enum(['person', 'object', 'group', 'unknown']),
+            count: z.number().int().min(1).max(30),
+            selected: z.boolean(),
+            extent: z.enum(['face', 'body', 'object', 'region']),
+            box: z
+              .object({
+                x: z.number().min(0).max(1),
+                y: z.number().min(0).max(1),
+                width: z.number().positive().max(1),
+                height: z.number().positive().max(1),
+              })
+              .strict(),
+            members: z
+              .array(
+                z
+                  .object({
+                    x: z.number().min(0).max(1),
+                    y: z.number().min(0).max(1),
+                    width: z.number().positive().max(1),
+                    height: z.number().positive().max(1),
+                  })
+                  .strict(),
+              )
+              .max(10),
+          })
+          .strict()
+          .nullable(),
+        zoom: z
+          .object({
+            supported: z.boolean(),
+            min: z.number().positive().max(100),
+            max: z.number().positive().max(100),
+            current: z.number().positive().max(100),
+          })
+          .strict(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((r, c) => {
     if (r.imageBase64.length % 4)
       c.addIssue({ code: 'custom', message: 'Khung hình chưa hợp lệ.' });
+    if (r.context) {
+      const z = r.context.zoom,
+        b = r.context.subject?.box;
+      if (
+        z.max < z.min ||
+        z.current < z.min ||
+        z.current > z.max ||
+        (b && (b.x + b.width > 1.001 || b.y + b.height > 1.001))
+      )
+        c.addIssue({ code: 'custom', message: 'Thông tin chủ thể/zoom chưa hợp lệ.' });
+      if (r.context.subject?.members.some((b) => b.x + b.width > 1.001 || b.y + b.height > 1.001))
+        c.addIssue({ code: 'custom', message: 'Vùng nhóm nằm ngoài khung.' });
+    }
   });
 export type AnalyzeRequest = z.infer<typeof requestSchema>;
+export type AnalyzeContext = NonNullable<AnalyzeRequest['context']>;
 export const responseSchema = z
   .object({
     frameId: z.string().uuid(),
     analyzedAt: z.string().datetime(),
+    contextTag: z.string().uuid().nullable().optional(),
     analysis: analysisSchema,
   })
   .strict();
@@ -161,6 +257,40 @@ export const geminiSchema = {
         { type: 'null' },
       ],
     },
+    framing: {
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            action: {
+              type: 'string',
+              enum: ['zoom_in', 'zoom_out', 'step_back', 'step_closer', 'hold', 'none'],
+            },
+            amount: { type: 'string', enum: ['slight', 'moderate'] },
+            instruction: { type: 'string' },
+            reason: { type: 'string' },
+          },
+          required: ['action', 'amount', 'instruction', 'reason'],
+          additionalProperties: false,
+        },
+        { type: 'null' },
+      ],
+    },
+    subjectAssessment: {
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['person', 'object', 'group', 'unclear'] },
+            count: { type: 'integer', minimum: 0, maximum: 30 },
+          },
+          required: ['kind', 'count'],
+          additionalProperties: false,
+        },
+        { type: 'null' },
+      ],
+    },
+    principles: { type: 'array', items: { type: 'string', enum: principleIds }, maxItems: 2 },
     overlay: {
       anyOf: [
         {
@@ -186,6 +316,9 @@ export const geminiSchema = {
     'extraTips',
     'overlay',
     'composition',
+    'framing',
+    'subjectAssessment',
+    'principles',
   ],
   additionalProperties: false,
 };
