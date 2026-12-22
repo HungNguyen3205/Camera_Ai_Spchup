@@ -10,8 +10,10 @@ import {
 } from 'react';
 import {
   Aperture,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Camera,
   Check,
   CheckCheck,
@@ -21,6 +23,7 @@ import {
   FlipHorizontal2,
   Focus,
   Grid3X3,
+  Hand,
   HelpCircle,
   ImagePlus,
   Info,
@@ -33,6 +36,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Sun,
   UsersRound,
   WifiOff,
   X,
@@ -60,6 +64,7 @@ import {
   regionFromPoints,
 } from './lib/subjects';
 import { framingAdvice } from './lib/framing';
+import { GuideSmoother, liveGuide, type GuideStep, type LiveGuide } from './lib/guide';
 import { clampZoom, noZoom, zoomStops } from './lib/zoom';
 import { createId, ratioLabels, ratios, setScreenRatio, type Ratio } from './lib/geometry';
 import {
@@ -295,6 +300,41 @@ export default function App() {
       value: value !== effectiveZoom.value ? value : null,
     } as typeof localFraming;
   }, [currentAi, source, resolved.lost, localFraming, effectiveZoom]);
+  const [hintShown, setHintShown] = useState(true);
+  useEffect(() => {
+    // The touch hint introduces itself once per camera session, then leaves the frame.
+    setHintShown(true);
+    const t = setTimeout(() => setHintShown(false), 7000);
+    return () => clearTimeout(t);
+  }, [camera.session]);
+  const smoother = useRef<GuideSmoother | null>(null);
+  smoother.current ??= new GuideSmoother();
+  const rawGuide = liveGuide({
+    live: !source,
+    lost: resolved.lost,
+    advice: localAdvice,
+    framing: source ? null : zoomPlan,
+    sample: live.sample ?? sample,
+    pinnedTip: pinned ? compositions[selected].tip : null,
+    fallback: quickTip,
+  });
+  const guide = smoother.current.next(
+    rawGuide,
+    performance.now(),
+    `${subjectKey}:${source?.url ?? camera.session}:${pinned}:${facing}:${ratio}`,
+  );
+  const cloudTip = !source && currentAi?.primaryTip?.instruction;
+  const guideDetail =
+    cloudTip && (guide.tone === 'ready' || guide.tone === 'almost')
+      ? `Gemini: ${cloudTip}`
+      : guide.detail;
+  const isReady = canCapture && guide.tone === 'ready';
+  const wasReady = useRef(false);
+  useEffect(() => {
+    // One short tick when the frame first becomes ready, never a buzz on every update.
+    if (isReady && !wasReady.current && !source) navigator.vibrate?.(12);
+    wasReady.current = isReady;
+  }, [isReady, source]);
 
   useEffect(() => {
     const net = () => setOnline(navigator.onLine),
@@ -421,7 +461,7 @@ export default function App() {
     const token = ++captureVersion.current;
     setShooting(true);
     setFlash(true);
-    setTimeout(() => setFlash(false), 150);
+    setTimeout(() => setFlash(false), 420);
     try {
       const drawable = source?.image ?? camera.videoRef.current;
       if (!drawable) return;
@@ -603,7 +643,12 @@ export default function App() {
           )}
           {canCapture && grid && (
             <>
-              <CompositionOverlay kind={selected} ratio={exactAspect} flipped={flipped} />
+              <CompositionOverlay
+                kind={selected}
+                ratio={exactAspect}
+                flipped={flipped}
+                aligned={isReady}
+              />
               <SubjectOverlay
                 entities={subjects.entities}
                 selected={entity}
@@ -614,8 +659,14 @@ export default function App() {
               />
             </>
           )}
+          {canCapture && guide.nudge && !paused && (
+            <span key={guide.nudge} className={`edge-nudge nudge-${guide.nudge}`} aria-hidden>
+              <i />
+            </span>
+          )}
           {flash && <div className="shutter-flash" />}
         </div>
+        {!source && camera.status !== 'ready' && !review && <div className="aurora" aria-hidden />}
         {!source && camera.status !== 'ready' && !review && (
           <div className="camera-placeholder">
             <div className="camera-symbol">
@@ -693,6 +744,18 @@ export default function App() {
             </button>
           )}
         </div>
+        {canCapture && group && entity?.kind !== 'group' && (
+          <button
+            className="group-chip"
+            onClick={() => {
+              subjects.select(chooseEntity(group));
+              ai.reset();
+            }}
+          >
+            <UsersRound size={14} />
+            Cả nhóm ({group.count})
+          </button>
+        )}
         <div className="upper-actions">
           <button
             className={`glass-icon ${grid ? 'active' : ''}`}
@@ -711,6 +774,12 @@ export default function App() {
           </button>
         </div>
       </div>
+      {canCapture && !subjects.choice && hintShown && (
+        <p className="touch-hint">Chạm để chọn chủ thể · kéo để khoanh vùng</p>
+      )}
+      {canCapture && subjects.choice?.kind === 'region' && (
+        <p className="touch-hint stay">Vùng khoanh cố định · chọn lại nếu lia máy</p>
+      )}
       {update && (
         <button
           className="update-pill"
@@ -726,68 +795,39 @@ export default function App() {
         </button>
       )}
       <div className="camera-bottom">
-        {canCapture && (
-          <div className="subject-actions">
-            <span>
-              {subjects.choice?.kind === 'region'
-                ? 'Vùng khoanh cố định · chọn lại nếu lia máy'
-                : subjects.choice
-                  ? 'Chạm chủ thể khác để đổi'
-                  : 'Chạm chọn chủ thể · kéo để khoanh vùng'}
+        <div className={`coach-card tone-${guide.tone}`} data-guide-step={guide.step}>
+          <button
+            className="coach-main"
+            aria-label="Mở bảng gợi ý AI"
+            onClick={() => setSheet('coach')}
+          >
+            <span className="coach-icon" key={`${guide.step}-${guide.nudge}`}>
+              <GuideIcon guide={guide} />
             </span>
-            {group && entity?.kind !== 'group' && (
-              <button
-                onClick={() => {
-                  subjects.select(chooseEntity(group));
-                  ai.reset();
-                }}
-              >
-                <UsersRound size={14} />
-                Cả nhóm ({group.count})
-              </button>
-            )}
-          </div>
-        )}
-        <button
-          className="camera-tip"
-          aria-label="Mở bảng gợi ý AI"
-          onClick={() => setSheet('coach')}
-        >
-          <span className="tip-spark">
-            <Sparkles size={20} />
-          </span>
-          <span>
-            <small>
-              {pinned
-                ? 'BỐ CỤC ĐANG GIỮ'
-                : resolved.lost
-                  ? 'CHỦ THỂ TẠM KHUẤT'
-                  : compositions[selected].name.toUpperCase()}
-            </small>
-            <strong>{quickTip}</strong>
-          </span>
-          <ChevronDown size={16} />
-        </button>
-        {zoomPlan && !source && canCapture && (
-          <div className="framing-hint">
-            <span>
-              {zoomPlan.action === 'in' ? (
-                <ZoomIn size={14} />
-              ) : zoomPlan.action === 'out' ? (
-                <ZoomOut size={14} />
-              ) : (
-                <Focus size={14} />
-              )}
-              <span>{zoomPlan.text}</span>
+            <span className="coach-text">
+              <small>
+                <GuideSteps step={guide.step} />
+                {pinned
+                  ? `Mẫu giữ · ${compositions[selected].name}`
+                  : resolved.lost
+                    ? 'Chủ thể tạm khuất'
+                    : compositions[selected].name}
+              </small>
+              <strong key={guide.headline}>{guide.headline}</strong>
+              <span className="coach-detail">{guideDetail}</span>
             </span>
-            {zoomPlan.value !== null && effectiveZoom.supported && (
-              <button disabled={camera.zoom.busy} onClick={applyZoomPlan}>
+          </button>
+          {zoomPlan &&
+            zoomPlan.value !== null &&
+            effectiveZoom.supported &&
+            !source &&
+            canCapture && (
+              <button className="coach-action" disabled={camera.zoom.busy} onClick={applyZoomPlan}>
                 Thử {formatZoom(zoomPlan.value)}
-                <ArrowRight size={12} />
+                <ArrowRight size={13} />
               </button>
             )}
-          </div>
-        )}
+        </div>
         <div className="camera-tools">
           <button
             className={`composition-button ${pinned ? 'is-pinned' : ''}`}
@@ -886,12 +926,20 @@ export default function App() {
               aria-label={photos[0] ? 'Xem ảnh vừa chụp' : 'Chọn ảnh từ thiết bị'}
               onClick={() => (photos[0] ? setReview(photos[0]) : choose())}
             >
-              {photos[0] ? <img src={photos[0].url} alt="" /> : <ImagePlus size={24} />}
+              {photos[0] ? (
+                <img key={photos[0].url} className="pop" src={photos[0].url} alt="" />
+              ) : (
+                <ImagePlus size={24} />
+              )}
             </button>
             <span>{photos[0] ? 'Ảnh vừa chụp' : 'Chọn ảnh'}</span>
           </div>
           <button
-            className="shutter-button"
+            className={`shutter-button ${isReady ? 'is-ready' : ''}`}
+            // Whole 5% steps: the ring repaints only when the score really moves.
+            style={
+              { '--score': canCapture ? Math.round(guide.score * 20) / 20 : 0 } as CSSProperties
+            }
             aria-label="Chụp ảnh"
             disabled={!canCapture || shooting || camera.zoom.busy}
             onClick={() => void capture()}
@@ -912,15 +960,6 @@ export default function App() {
             </button>
             <span>{source ? 'Camera' : 'Đổi camera'}</span>
           </div>
-        </div>
-        <div className="bottom-caption">
-          <i className="live-dot" />
-          TỰ ĐỘNG ·{' '}
-          {source
-            ? 'ẢNH TỪ THIẾT BỊ'
-            : instant.status === 'loading'
-              ? 'ĐANG TẢI BỘ AI LẦN ĐẦU'
-              : 'CHỤP THEO GÓC NHÌN CỦA BẠN'}
         </div>
       </div>
       <input
@@ -1425,4 +1464,39 @@ export default function App() {
       )}
     </div>
   );
+}
+
+const guideOrder: GuideStep[] = ['light', 'distance', 'position', 'steady'];
+function GuideSteps({ step }: { step: GuideStep }) {
+  const at = step === 'ready' ? guideOrder.length : guideOrder.indexOf(step);
+  return (
+    <span className="guide-steps" aria-hidden>
+      {guideOrder.map((s, i) => (
+        <i key={s} className={at < 0 ? '' : i < at ? 'done' : i === at ? 'now' : ''} />
+      ))}
+    </span>
+  );
+}
+function GuideIcon({ guide }: { guide: LiveGuide }) {
+  const size = 20;
+  if (guide.tone === 'ready') return <Check size={size} />;
+  if (guide.step === 'light') return <Sun size={size} />;
+  if (guide.step === 'steady') return <Hand size={size} />;
+  if (guide.step === 'subject') return <Focus size={size} />;
+  switch (guide.nudge) {
+    case 'left':
+      return <ArrowLeft size={size} />;
+    case 'right':
+      return <ArrowRight size={size} />;
+    case 'up':
+      return <ArrowUp size={size} />;
+    case 'down':
+      return <ArrowDown size={size} />;
+    case 'in':
+      return <ZoomIn size={size} />;
+    case 'out':
+      return <ZoomOut size={size} />;
+    default:
+      return <Sparkles size={size} />;
+  }
 }

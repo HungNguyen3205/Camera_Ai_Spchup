@@ -29,25 +29,27 @@ export function CompositionOverlay({
   ratio = 4 / 3,
   flipped = false,
   preview = false,
+  aligned = false,
 }: {
   kind: CompositionId;
   ratio?: number;
   flipped?: boolean;
   preview?: boolean;
+  aligned?: boolean;
 }) {
   const w = 1000,
     h = w / ratio,
     cx = w / 2,
     cy = h / 2;
   const line = (x1: number, y1: number, x2: number, y2: number, key?: number) => (
-    <line key={key} x1={x1} y1={y1} x2={x2} y2={y2} />
+    <line key={key} x1={x1} y1={y1} x2={x2} y2={y2} pathLength={1} />
   );
   const phi = (1 + Math.sqrt(5)) / 2;
   const rw = Math.min(w * 0.8, h * 0.8 * phi),
     rh = rw / phi;
   return (
     <svg
-      className={`composition-overlay ${preview ? 'composition-preview' : ''}`}
+      className={`composition-overlay ${preview ? 'composition-preview' : ''} ${aligned ? 'is-aligned' : ''}`}
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="xMidYMid meet"
       role={preview ? undefined : 'img'}
@@ -56,6 +58,7 @@ export function CompositionOverlay({
       data-composition={kind}
     >
       <g
+        key={kind}
         className="composition-strokes"
         transform={flipped ? `translate(${w},0) scale(-1,1)` : undefined}
       >
@@ -76,7 +79,7 @@ export function CompositionOverlay({
             )}
           </>
         )}
-        {kind === 'golden_spiral' && <path d={spiralPath(w, h)} />}
+        {kind === 'golden_spiral' && <path d={spiralPath(w, h)} pathLength={1} />}
         {kind === 'diagonal' && (
           <>
             {line(0, h, w, 0)}
@@ -87,14 +90,20 @@ export function CompositionOverlay({
           </>
         )}
         {kind === 'pyramid' && (
-          <path d={`M${w * 0.12} ${h * 0.85} L${cx} ${h * 0.13} L${w * 0.88} ${h * 0.85} Z`} />
+          <path
+            d={`M${w * 0.12} ${h * 0.85} L${cx} ${h * 0.13} L${w * 0.88} ${h * 0.85} Z`}
+            pathLength={1}
+          />
         )}
         {kind === 's_curve' && (
           <path
             d={`M${w * 0.22} ${h * 0.95} C${w * 1.3} ${h * 0.5},${-w * 0.3} ${h * 0.52},${w * 0.78} ${h * 0.05}`}
+            pathLength={1}
           />
         )}
-        {kind === 'l_shape' && <path d={`M${w * 0.24} ${h * 0.07} V${h * 0.78} H${w * 0.94}`} />}
+        {kind === 'l_shape' && (
+          <path d={`M${w * 0.24} ${h * 0.07} V${h * 0.78} H${w * 0.94}`} pathLength={1} />
+        )}
         {kind === 'radial' &&
           Array.from({ length: 12 }, (_, i) => {
             const a = (i * Math.PI) / 6;
@@ -104,6 +113,7 @@ export function CompositionOverlay({
           <>
             <path
               d={`M${w * 0.17} ${h * 0.9} V${h * 0.4} C${w * 0.17} ${-h * 0.02},${w * 0.83} ${-h * 0.02},${w * 0.83} ${h * 0.4} V${h * 0.9} Z`}
+              pathLength={1}
             />
             <path
               className="guide-secondary"
@@ -118,10 +128,10 @@ export function CompositionOverlay({
             {line(w, h, (w * w * w) / (w * w + h * h), (h * h * h) / (w * w + h * h))}
           </>
         )}
-        {kind === 'circle' && <circle cx={cx} cy={cy} r={Math.min(w, h) * 0.37} />}
+        {kind === 'circle' && <circle cx={cx} cy={cy} r={Math.min(w, h) * 0.37} pathLength={1} />}
         {kind === 'golden_rectangle' && (
           <>
-            <rect x={cx - rw / 2} y={cy - rh / 2} width={rw} height={rh} />
+            <rect x={cx - rw / 2} y={cy - rh / 2} width={rw} height={rh} pathLength={1} />
             {line(cx - rw / 2 + rh, cy - rh / 2, cx - rw / 2 + rh, cy + rh / 2)}
             {line(cx - rw / 2 + rh, cy - rh / 2 + (rw - rh), cx + rw / 2, cy - rh / 2 + (rw - rh))}
           </>

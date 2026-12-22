@@ -22,6 +22,7 @@ Blueprint chọn Render Free nếu tài khoản còn đủ điều kiện; kiể
 - Khóa chủ thể dùng liên kết hình học giữa các lượt nhận. Mất dấu thì ứng dụng yêu cầu chọn lại, không tự chọn người lớn nhất thay thế. Đây không phải nhận danh tính hay theo dõi lại người đã đi khuất.
 - Các nút kính lúp, thanh trượt và chụm hai ngón điều khiển camera qua `MediaStreamTrack.applyConstraints` khi track cung cấp khả năng zoom và mức hiện tại. Đọc lại settings sau thao tác; không phóng CSS để giả zoom. Không tự hứa có 0.5×, camera siêu rộng hoặc zoom quang học.
 - AI đề nghị mở rộng/thu hẹp khung hoặc tiến/lùi. Chạm **Thử…** để áp dụng mức zoom có hỗ trợ; AI không tự thay đổi camera. Nếu camera không cho zoom hoặc đã tới giới hạn, dùng hướng dẫn đổi khoảng cách. Di chuyển máy mới thay đổi phối cảnh; zoom chỉ đổi cách lấy khung.
+- Thẻ hướng dẫn chỉ đưa **một việc** mỗi lúc, theo thứ tự ánh sáng → khoảng cách → vị trí → giữ máy yên. Lệnh vị trí nói cách di chuyển máy (đưa sang trái/phải, nâng/hạ); trên khung có vòng đích "Đặt … vào đây", đường chấm từ chủ thể tới vòng đích và vệt sáng ở mép phía cần đưa máy. Vòng quanh nút chụp sáng dần theo mức khớp và chuyển xanh khi đã cân; lời chỉ đổi khi trạng thái mới giữ khoảng 0,6 giây, để một khung nhận hình bị rơi không làm hướng dẫn nhảy. Mẫu bố cục giữ thủ công không được báo là "đã đẹp" vì không đo được mục tiêu.
 - Nút **Mở camera gốc để lấy ảnh** là lời gợi ý cho trình duyệt mở trình chọn/chụp ảnh của hệ thống. Web không chèn lớp hướng dẫn AI vào ứng dụng Camera mặc định của hãng.
 
 ## Nhận hình và gợi ý ngay trên thiết bị

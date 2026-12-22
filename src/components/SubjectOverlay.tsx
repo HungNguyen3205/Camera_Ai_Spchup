@@ -1,5 +1,14 @@
 import type { Entity } from '../lib/subjects';
 import type { InstantAdvice, Box } from '../lib/vision';
+// The face anchor is the midpoint of the eyes; a group uses the centre of its box instead.
+const targetName = (a: InstantAdvice) =>
+  a.scene !== 'people'
+    ? 'chủ thể'
+    : a.subject?.kind === 'face' && a.subject.anchor?.x === a.anchor?.x
+      ? 'mắt'
+      : a.kind === 'cross'
+        ? 'trọng tâm'
+        : 'người';
 export function SubjectOverlay({
   entities,
   selected,
@@ -54,14 +63,29 @@ export function SubjectOverlay({
           <i />
         </div>
       )}
+      {showTarget && advice?.target && advice.anchor && !advice.aligned && (
+        <svg className="subject-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          <line
+            x1={advice.anchor.x * 100}
+            y1={advice.anchor.y * 100}
+            x2={advice.target.x * 100}
+            y2={advice.target.y * 100}
+          />
+        </svg>
+      )}
       {showTarget && advice?.target && (
         <span
+          // Re-keyed when the target jumps or locks, so the ripple plays again just then.
+          key={`${advice.target.x}:${advice.target.y}:${advice.aligned}`}
           className={`subject-target ${advice.aligned ? 'aligned' : ''}`}
           style={{ left: `${advice.target.x * 100}%`, top: `${advice.target.y * 100}%` }}
           aria-label="Điểm đặt chủ thể tham khảo"
         >
           <i />
           <i />
+          <em className={advice.target.y > 0.6 ? 'above' : ''}>
+            {advice.aligned ? 'Đúng điểm' : `Đặt ${targetName(advice)} vào đây`}
+          </em>
         </span>
       )}
       {draft && <span className="region-draft" style={boxStyle(draft)} />}
