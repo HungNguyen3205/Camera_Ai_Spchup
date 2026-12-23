@@ -41,12 +41,21 @@ function mapDetection(d: Detection, w: number, h: number, face: boolean): SightD
   const label = d.categories[0].categoryName;
   const box = normalizedBox(d.boundingBox, w, h);
   const eyes = face && d.keypoints.length >= 2 ? d.keypoints.slice(0, 2) : null;
+  // BlazeFace keypoints: right eye, left eye, nose tip, ... The nose sits off the
+  // eye midpoint toward the side the face turns to, in displayed coordinates.
+  const nose = face && d.keypoints.length >= 3 ? d.keypoints[2] : null;
+  const eyeGap = eyes ? Math.abs(eyes[0].x - eyes[1].x) : 0;
+  const look =
+    eyes && nose && eyeGap > 0.002
+      ? Math.max(-1, Math.min(1, ((nose.x - (eyes[0].x + eyes[1].x) / 2) / eyeGap) * 2.2))
+      : undefined;
   return {
     kind: face ? 'face' : label === 'person' ? 'person' : 'object',
     label: face ? 'face' : label,
     score: d.categories[0].score,
     box,
     anchor: eyes ? { x: (eyes[0].x + eyes[1].x) / 2, y: (eyes[0].y + eyes[1].y) / 2 } : undefined,
+    look,
   };
 }
 function detectFaces(bitmap: ImageBitmap, timestamp: number): SightDetection[] {

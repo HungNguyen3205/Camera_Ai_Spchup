@@ -30,6 +30,7 @@ import {
   LoaderCircle,
   Minus,
   Plus,
+  RotateCw,
   RefreshCw,
   Settings2,
   Share2,
@@ -56,6 +57,8 @@ import { useAnalysis } from './hooks/useAnalysis';
 import { useInstantVision } from './hooks/useInstantVision';
 import { useLiveComposition } from './hooks/useLiveComposition';
 import { useSubjects } from './hooks/useSubjects';
+import { useDeviceLevel } from './hooks/useDeviceLevel';
+import { useSteady } from './hooks/useSteady';
 import {
   adviseEntity,
   chooseEntity,
@@ -173,10 +176,22 @@ export default function App() {
   const resolved = subjects.resolved,
     entity = resolved.entity;
   const sample = instant.sight?.sample;
-  const localAdvice = useMemo(
-    () => (sample ? adviseEntity(resolved, subjects.entities, sample) : null),
-    [sample, resolved.entity, resolved.lost, subjects.entities],
-  );
+  const level = useDeviceLevel(!source && canCapture && !paused);
+  const lastTarget = useRef<{ x: number; y: number } | null>(null);
+  const localAdvice = useMemo(() => {
+    if (!sample) return null;
+    const advice = adviseEntity(resolved, subjects.entities, sample, {
+      pinned,
+      flipped,
+      aspect: exactAspect,
+      previousTarget: lastTarget.current,
+    });
+    lastTarget.current = advice?.target ?? null;
+    return advice;
+  }, [sample, resolved.entity, resolved.lost, subjects.entities, pinned, flipped, exactAspect]);
+  // The suggestion strip changes only when a different set has held for a moment.
+  const suggestionKinds = (localAdvice?.options ?? []).slice(0, 3);
+  const suggestions = useSteady(suggestionKinds, suggestionKinds.map((o) => o.kind).join('|'));
   const effectiveZoom = source ? noZoom : camera.zoom;
   const localFraming = framingAdvice(resolved, effectiveZoom);
   const subjectKey = subjects.choice?.id ?? entity?.id ?? 'auto';
@@ -317,6 +332,8 @@ export default function App() {
     sample: live.sample ?? sample,
     pinnedTip: pinned ? compositions[selected].tip : null,
     fallback: quickTip,
+    level,
+    rear: facing === 'environment',
   });
   const guide = smoother.current.next(
     rawGuide,
@@ -655,10 +672,18 @@ export default function App() {
                 locked={!!subjects.choice}
                 advice={localAdvice}
                 draft={draft}
-                showTarget={!pinned && !resolved.lost}
+                showTarget={!resolved.lost}
               />
             </>
           )}
+          {canCapture &&
+            !paused &&
+            level &&
+            !level.flat &&
+            Math.abs(level.roll) <= 30 &&
+            (guide.step === 'level' || Math.abs(level.roll) > 2) && (
+              <LevelBar roll={level.roll} active={guide.step === 'level'} />
+            )}
           {canCapture && guide.nudge && !paused && (
             <span key={guide.nudge} className={`edge-nudge nudge-${guide.nudge}`} aria-hidden>
               <i />
@@ -775,7 +800,7 @@ export default function App() {
         </div>
       </div>
       {canCapture && !subjects.choice && hintShown && (
-        <p className="touch-hint">Chạm để chọn chủ thể · kéo để khoanh vùng</p>
+        <p className="touch-hint">AI tự chọn chủ thể · chạm để đổi · kéo để khoanh vùng</p>
       )}
       {canCapture && subjects.choice?.kind === 'region' && (
         <p className="touch-hint stay">Vùng khoanh cố định · chọn lại nếu lia máy</p>
@@ -795,6 +820,32 @@ export default function App() {
         </button>
       )}
       <div className="camera-bottom">
+        {canCapture && !source && suggestions.length > 1 && (
+          <div className="suggestion-strip" role="group" aria-label="Bố cục gợi ý cho cảnh này">
+            {suggestions.map((o, i) => {
+              const active = pinned ? pinned === o.kind : i === 0;
+              return (
+                <button
+                  key={o.kind}
+                  className={`suggestion-chip ${active ? 'active' : ''}`}
+                  aria-pressed={active}
+                  title={o.reason}
+                  onClick={() => {
+                    // The first chip is the automatic choice; tapping it returns to auto.
+                    setPinned(i === 0 || pinned === o.kind ? null : o.kind);
+                    navigator.vibrate?.(8);
+                  }}
+                >
+                  <CompositionOverlay kind={o.kind} ratio={1} preview />
+                  <span>
+                    {i === 0 && !pinned ? 'AI chọn · ' : ''}
+                    {compositions[o.kind].short}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className={`coach-card tone-${guide.tone}`} data-guide-step={guide.step}>
           <button
             className="coach-main"
@@ -1466,9 +1517,10 @@ export default function App() {
   );
 }
 
-const guideOrder: GuideStep[] = ['light', 'distance', 'position', 'steady'];
+const guideOrder: GuideStep[] = ['light', 'level', 'distance', 'position', 'steady'];
 function GuideSteps({ step }: { step: GuideStep }) {
-  const at = step === 'ready' ? guideOrder.length : guideOrder.indexOf(step);
+  const at =
+    step === 'ready' ? guideOrder.length : guideOrder.indexOf(step === 'angle' ? 'level' : step);
   return (
     <span className="guide-steps" aria-hidden>
       {guideOrder.map((s, i) => (
@@ -1482,6 +1534,7 @@ function GuideIcon({ guide }: { guide: LiveGuide }) {
   if (guide.tone === 'ready') return <Check size={size} />;
   if (guide.step === 'light') return <Sun size={size} />;
   if (guide.step === 'steady') return <Hand size={size} />;
+  if (guide.step === 'level') return <RotateCw size={size} />;
   if (guide.step === 'subject') return <Focus size={size} />;
   switch (guide.nudge) {
     case 'left':
@@ -1499,4 +1552,20 @@ function GuideIcon({ guide }: { guide: LiveGuide }) {
     default:
       return <Sparkles size={size} />;
   }
+}
+/** A horizon that stays level with the world while the phone turns. */
+function LevelBar({ roll, active }: { roll: number; active: boolean }) {
+  const level = Math.abs(roll) <= 1.5;
+  return (
+    <div
+      className={`level-bar ${level ? 'is-level' : ''} ${active ? 'is-active' : ''}`}
+      aria-label={level ? 'Máy đang thẳng' : `Máy nghiêng ${Math.abs(Math.round(roll))} độ`}
+      role="img"
+    >
+      <i className="level-tick left" />
+      <i className="level-line" style={{ transform: `rotate(${-roll}deg)` }} />
+      <i className="level-tick right" />
+      {!level && <em>{Math.abs(Math.round(roll))}°</em>}
+    </div>
+  );
 }

@@ -16,8 +16,12 @@ const sample: LiveSample = {
 const advice = (anchor: { x: number; y: number }, aligned = false): InstantAdvice => ({
   kind: 'thirds',
   alternatives: [],
+  options: [],
   instruction: '',
   reason: '',
+  why: 'Mắt ở đường 1/3 trên.',
+  depthTip: 'Để người đứng cách phông nền vài bước.',
+  axis: 'both',
   scene: 'people',
   subject: {
     kind: 'face',
@@ -98,13 +102,70 @@ describe('Hướng dẫn trực tiếp một bước', () => {
     expect(g.nudge).toBeNull();
     expect(g.headline).not.toContain('máy');
   });
-  it('mẫu giữ thủ công không tự nhận là đã đẹp', () => {
+  it('mẫu giữ thủ công được đo theo điểm đặt của chính mẫu đó', () => {
     const g = liveGuide({
       ...base,
       advice: advice({ x: 1 / 3, y: 1 / 3 }, true),
       pinnedTip: 'Theo đường chữ S.',
     });
-    expect(g.tone).not.toBe('ready');
+    expect(g.tone).toBe('ready');
+    const none = liveGuide({
+      ...base,
+      advice: { ...advice({ x: 1 / 3, y: 1 / 3 }), target: null, anchor: null },
+      pinnedTip: 'Theo đường chữ S.',
+    });
+    expect(none.tone).not.toBe('ready');
+  });
+  it('lời vị trí nói rõ vì sao, lúc sẵn sàng đưa mẹo chiều sâu', () => {
+    expect(liveGuide({ ...base, advice: advice({ x: 0.7, y: 0.5 }) }).detail).toContain(
+      'Mắt ở đường 1/3 trên.',
+    );
+    expect(liveGuide({ ...base, advice: advice({ x: 1 / 3, y: 1 / 3 }, true) }).detail).toContain(
+      'Mẹo chiều sâu',
+    );
+  });
+  it('máy nghiêng thì nhắc cầm thẳng trước khi căn vị trí', () => {
+    const tilted = liveGuide({
+      ...base,
+      advice: { ...advice({ x: 0.7, y: 0.5 }), scene: 'geometry' },
+      level: { roll: 6, pitch: 0, flat: false },
+    });
+    expect(tilted.step).toBe('level');
+    const flat = liveGuide({
+      ...base,
+      advice: advice({ x: 0.7, y: 0.5 }),
+      level: { roll: 6, pitch: 80, flat: true },
+    });
+    expect(flat.step).toBe('position');
+    // People tolerate a little more tilt than horizons.
+    expect(
+      liveGuide({
+        ...base,
+        advice: advice({ x: 0.7, y: 0.5 }),
+        level: { roll: 4, pitch: 0, flat: false },
+      }).step,
+    ).toBe('position');
+  });
+  it('camera sau chĩa xuống người thì nhắc hạ máy ngang tầm mắt', () => {
+    const g = liveGuide({
+      ...base,
+      advice: advice({ x: 0.7, y: 0.5 }),
+      level: { roll: 0, pitch: 35, flat: false },
+      rear: true,
+    });
+    expect(g.step).toBe('angle');
+    expect(
+      liveGuide({
+        ...base,
+        advice: advice({ x: 0.7, y: 0.5 }),
+        level: { roll: 0, pitch: 35, flat: false },
+        rear: false,
+      }).step,
+    ).toBe('position');
+  });
+  it('đường chân trời chỉ cần nâng/hạ máy', () => {
+    const m = positionMove({ x: 0.9, y: 0.5 }, { x: 0.5, y: 1 / 3 }, 'y');
+    expect(m.nudge).toBe('down');
   });
 });
 

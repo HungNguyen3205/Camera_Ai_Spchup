@@ -1,4 +1,4 @@
-import { adviseScene, boxIou, type Box, type SightDetection } from './vision';
+import { adviseScene, boxIou, type AdviseOptions, type Box, type SightDetection } from './vision';
 import type { LiveSample } from './live';
 import { createId } from './geometry';
 
@@ -8,6 +8,8 @@ export type Entity = {
   label: string;
   box: Box;
   anchor?: { x: number; y: number };
+  /** Faces only: which way the face turns on screen, -1..1. */
+  look?: number;
   extent: 'face' | 'body' | 'object' | 'region';
   score: number;
   members: string[];
@@ -67,6 +69,7 @@ export function rawEntities(detections: SightDetection[]): Omit<Entity, 'id' | '
       label: 'Người',
       box: p.box,
       anchor: f?.anchor ?? { x: p.box.x + p.box.width / 2, y: p.box.y + p.box.height * 0.2 },
+      look: f?.look,
       extent: 'body' as const,
       score: Math.max(p.score, f?.score ?? 0),
       count: 1,
@@ -79,6 +82,7 @@ export function rawEntities(detections: SightDetection[]): Omit<Entity, 'id' | '
       label: 'Người',
       box: f.box,
       anchor: f.anchor,
+      look: f.look,
       extent: 'face' as const,
       score: f.score,
       count: 1,
@@ -248,10 +252,15 @@ export function regionFromPoints(a: { x: number; y: number }, b: { x: number; y:
     height: Math.max(0.03, Math.min(1, Math.max(a.y, b.y)) - y),
   };
 }
-export function adviseEntity(selected: ResolvedSubject, entities: Entity[], sample: LiveSample) {
+export function adviseEntity(
+  selected: ResolvedSubject,
+  entities: Entity[],
+  sample: LiveSample,
+  options: AdviseOptions = {},
+) {
   if (selected.lost) return null;
   const subject = selected.entity;
-  if (!subject) return adviseScene([], sample);
+  if (!subject) return adviseScene([], sample, null, options);
   const list =
     subject.kind === 'group' ? entities.filter((e) => subject.members.includes(e.id)) : [subject];
   const dets: SightDetection[] = list.map((e) => ({
@@ -260,8 +269,9 @@ export function adviseEntity(selected: ResolvedSubject, entities: Entity[], samp
     score: Math.max(0.6, e.score),
     box: e.box,
     anchor: e.anchor,
+    look: e.look,
   }));
-  const advice = adviseScene(dets, sample);
+  const advice = adviseScene(dets, sample, null, options);
   if (subject.kind === 'region')
     advice.reason =
       'Đây là vùng bạn khoanh, chưa phải vật thể được model xác nhận. Gemini có thể xem và tư vấn thêm.';

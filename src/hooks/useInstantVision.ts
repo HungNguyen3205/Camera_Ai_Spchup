@@ -75,7 +75,13 @@ export function useInstantVision(options: Options) {
         context.restore();
       }
       return small
-        ? inspectPixels(context.getImageData(0, 0, width, height).data, width, height)
+        ? inspectPixels(
+            context.getImageData(0, 0, width, height).data,
+            width,
+            height,
+            undefined,
+            false,
+          )
         : true;
     };
     const schedule = (delay: number) => {

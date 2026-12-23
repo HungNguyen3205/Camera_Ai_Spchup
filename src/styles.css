@@ -2229,3 +2229,138 @@ a:hover {
     height: 22px;
   }
 }
+
+/* Compositions that suit what the camera sees: tap one to aim for it. */
+.suggestion-strip {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: -4px;
+}
+.suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 4px 12px 4px 5px;
+  border-radius: 20px;
+  border: 1px solid var(--glass-edge);
+  background: rgb(12 24 19 / 0.62);
+  color: var(--cream);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background 0.25s,
+    border-color 0.25s,
+    color 0.25s;
+}
+.suggestion-chip .composition-overlay {
+  position: relative;
+  inset: auto;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: #ffffff12;
+}
+.suggestion-chip.active {
+  background: var(--warm);
+  border-color: var(--warm);
+  color: #2b291c;
+}
+.suggestion-chip.active .composition-overlay {
+  color: #2b291c;
+  background: #2b291c1a;
+}
+
+/* Level: fixed side ticks show the screen, the long line shows the real horizon. */
+.level-bar {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  width: min(62%, 300px);
+  height: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0.7;
+  transition: opacity 0.3s;
+}
+.level-bar.is-active {
+  opacity: 1;
+}
+.level-bar > i {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 4px #0008;
+}
+.level-tick {
+  width: 18%;
+}
+.level-tick.left {
+  left: -22%;
+}
+.level-tick.right {
+  right: -22%;
+}
+.level-line {
+  left: 0;
+  right: 0;
+  background: var(--warm) !important;
+  transition:
+    transform 0.12s linear,
+    background 0.3s;
+}
+.level-bar.is-level > i {
+  background: var(--mint) !important;
+}
+.level-bar em {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translate(-50%, 4px);
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warm);
+  text-shadow: 0 1px 3px #000a;
+}
+
+/* Horizon guidance: a faint line where it is now, a bright one where it should go. */
+.horizon-now,
+.horizon-target {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  height: 0;
+  border-top: 1.5px dashed #ffffffa0;
+  pointer-events: none;
+}
+.horizon-now {
+  border-top-color: #ffffff55;
+}
+.horizon-target {
+  border-top: 2px solid var(--warm);
+  box-shadow: 0 0 8px #0006;
+}
+.horizon-target.aligned {
+  border-top-color: var(--mint);
+}
+.horizon-target em {
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warm);
+  text-shadow: 0 1px 3px #000b;
+}
+.horizon-target.aligned em {
+  color: var(--mint);
+}

@@ -2,13 +2,15 @@ import type { Entity } from '../lib/subjects';
 import type { InstantAdvice, Box } from '../lib/vision';
 // The face anchor is the midpoint of the eyes; a group uses the centre of its box instead.
 const targetName = (a: InstantAdvice) =>
-  a.scene !== 'people'
-    ? 'chủ thể'
-    : a.subject?.kind === 'face' && a.subject.anchor?.x === a.anchor?.x
-      ? 'mắt'
-      : a.kind === 'cross'
-        ? 'trọng tâm'
-        : 'người';
+  a.scene === 'geometry'
+    ? 'điểm nổi bật'
+    : a.scene !== 'people'
+      ? 'chủ thể'
+      : a.subject?.kind === 'face' && a.subject.anchor?.x === a.anchor?.x
+        ? 'mắt'
+        : a.kind === 'cross'
+          ? 'trọng tâm'
+          : 'người';
 export function SubjectOverlay({
   entities,
   selected,
@@ -63,7 +65,25 @@ export function SubjectOverlay({
           <i />
         </div>
       )}
-      {showTarget && advice?.target && advice.anchor && !advice.aligned && (
+      {showTarget && advice?.target && advice.anchor && advice.axis === 'y' && (
+        <>
+          {!advice.aligned && (
+            <span
+              className="horizon-now"
+              style={{ top: `${advice.anchor.y * 100}%` }}
+              aria-hidden
+            />
+          )}
+          <span
+            className={`horizon-target ${advice.aligned ? 'aligned' : ''}`}
+            style={{ top: `${advice.target.y * 100}%` }}
+            aria-label="Vị trí đường chân trời tham khảo"
+          >
+            <em>{advice.aligned ? 'Chân trời đúng chỗ' : 'Đưa chân trời về đây'}</em>
+          </span>
+        </>
+      )}
+      {showTarget && advice?.target && advice.anchor && advice.axis !== 'y' && !advice.aligned && (
         <svg className="subject-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <line
             x1={advice.anchor.x * 100}
@@ -73,7 +93,7 @@ export function SubjectOverlay({
           />
         </svg>
       )}
-      {showTarget && advice?.target && (
+      {showTarget && advice?.target && advice.axis !== 'y' && (
         <span
           // Re-keyed when the target jumps or locks, so the ripple plays again just then.
           key={`${advice.target.x}:${advice.target.y}:${advice.aligned}`}

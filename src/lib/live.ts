@@ -1,4 +1,5 @@
 import type { CompositionId } from '../../shared/compositions';
+import { analyzeScene, type SceneFeatures } from './scene';
 
 export type LiveSample = {
   signature: Uint8Array;
@@ -9,6 +10,8 @@ export type LiveSample = {
   reason: string;
   instruction: string;
   usable: boolean;
+  /** Structure cues for composition; absent on samples built by hand. */
+  scene?: SceneFeatures;
 };
 export function frameDistance(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length || !a.length) return 1;
@@ -16,12 +19,13 @@ export function frameDistance(a: Uint8Array, b: Uint8Array) {
   for (let i = 0; i < a.length; i++) total += Math.abs(a[i] - b[i]);
   return total / (a.length * 255);
 }
-/** Small luminance/edge scan, not a semantic object or person detector. */
+/** Small luminance/edge/colour scan, not a semantic object or person detector. */
 export function inspectPixels(
   rgba: Uint8ClampedArray,
   w: number,
   h: number,
   previous?: Uint8Array,
+  withScene = true,
 ): LiveSample {
   const gray = new Uint8Array(w * h);
   let sum = 0,
@@ -36,40 +40,25 @@ export function inspectPixels(
   }
   const brightness = sum / gray.length / 255;
   const contrast = Math.sqrt(Math.max(0, square / gray.length - (sum / gray.length) ** 2)) / 255;
-  let energy = 0,
-    diagonal = 0,
-    borderEnergy = 0,
-    borderN = 0,
-    innerEnergy = 0,
-    innerN = 0;
-  for (let y = 1; y < h - 1; y++)
-    for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x,
-        dx = gray[i + 1] - gray[i - 1],
-        dy = gray[i + w] - gray[i - w];
-      const e = Math.abs(dx) + Math.abs(dy);
-      energy += dx * dx + dy * dy;
-      diagonal += 2 * dx * dy;
-      if (x < w * 0.16 || x > w * 0.84 || y < h * 0.16 || y > h * 0.84) {
-        borderEnergy += e;
-        borderN++;
-      } else {
-        innerEnergy += e;
-        innerN++;
-      }
-    }
   const usable = brightness > 0.055 && brightness < 0.965 && contrast > 0.025;
+  const scene = withScene ? analyzeScene(gray, rgba, w, h, contrast) : undefined;
   let suggested: CompositionId = 'thirds';
   let reason = 'Bắt đầu với 1/3 để thử cân điểm nhấn và khoảng trống.';
-  if (usable && energy > 0 && Math.abs(diagonal / energy) > 0.34) {
+  if (usable && scene?.vanish) {
+    suggested = 'radial';
+    reason = 'Các đường nét đang hội tụ vào một điểm; dùng chúng dẫn mắt vào sâu trong ảnh.';
+  } else if (usable && scene?.diagonal) {
     suggested = 'diagonal';
     reason = 'Các cạnh tương phản đang có xu hướng chéo; thử dùng đường chéo dẫn mắt.';
-  } else if (
-    usable &&
-    borderEnergy / Math.max(1, borderN) > (1.8 * innerEnergy) / Math.max(1, innerN)
-  ) {
+  } else if (usable && scene?.horizon) {
+    suggested = 'thirds';
+    reason = 'Có đường chân trời; đặt nó trên một đường 1/3 thay vì cắt đôi ảnh.';
+  } else if (usable && scene?.framed) {
     suggested = 'frame';
     reason = 'Chi tiết nổi ở viền ảnh; thử dùng chúng làm khung bao điểm nhấn.';
+  } else if (usable && (scene?.symmetry ?? 0) > 0.62) {
+    suggested = 'cross';
+    reason = 'Cảnh gần đối xứng; đặt trục đối xứng vào chính giữa sẽ rất cân.';
   }
   const motion = previous ? frameDistance(gray, previous) : 0;
   const instruction =
@@ -85,8 +74,22 @@ export function inspectPixels(
               ? 'Thử để đường nét chính chạy theo đường chéo.'
               : suggested === 'frame'
                 ? 'Thử đặt điểm nhấn trong phần khung ở giữa.'
-                : 'Thử đưa điểm nhấn gần một giao điểm 1/3.';
-  return { signature: gray, brightness, contrast, motion, suggested, reason, instruction, usable };
+                : suggested === 'radial'
+                  ? 'Giữ điểm hội tụ của các đường dẫn trong khung.'
+                  : suggested === 'cross'
+                    ? 'Đặt trục đối xứng vào giữa khung.'
+                    : 'Thử đưa điểm nhấn gần một giao điểm 1/3.';
+  return {
+    signature: gray,
+    brightness,
+    contrast,
+    motion,
+    suggested,
+    reason,
+    instruction,
+    usable,
+    scene,
+  };
 }
 
 /** Budget survives camera switches. Server rate limiting remains authoritative. */

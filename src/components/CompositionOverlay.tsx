@@ -1,27 +1,10 @@
 import type { CompositionId } from '../../shared/compositions';
 import { compositions } from '../../shared/compositions';
+import { spiralPoints } from '../lib/compose';
 
 function spiralPath(w: number, h: number) {
-  const pts = Array.from({ length: 181 }, (_, i) => {
-    const t = -Math.PI * 4 + (i * Math.PI * 4) / 180;
-    const r = Math.pow((1 + Math.sqrt(5)) / 2, t / (Math.PI / 2));
-    return { x: r * Math.cos(t), y: r * Math.sin(t) };
-  });
-  const xs = pts.map((p) => p.x),
-    ys = pts.map((p) => p.y);
-  const minX = Math.min(...xs),
-    minY = Math.min(...ys);
-  const scale = Math.min(
-    (w * 0.88) / (Math.max(...xs) - minX),
-    (h * 0.88) / (Math.max(...ys) - minY),
-  );
-  const offsetX = (w - (Math.max(...xs) - minX) * scale) / 2;
-  const offsetY = (h - (Math.max(...ys) - minY) * scale) / 2;
-  return pts
-    .map(
-      (p, i) =>
-        `${i ? 'L' : 'M'}${(offsetX + (p.x - minX) * scale).toFixed(2)},${(offsetY + (p.y - minY) * scale).toFixed(2)}`,
-    )
+  return spiralPoints(w, h)
+    .points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)},${p.y.toFixed(2)}`)
     .join(' ');
 }
 export function CompositionOverlay({

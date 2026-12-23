@@ -1,17 +1,20 @@
 import type { FramingAdvice } from './framing';
 import type { LiveSample } from './live';
 import type { InstantAdvice } from './vision';
+import type { Axis } from './compose';
+import { needsLevel, type DeviceLevel } from './level';
 
 /**
  * One instruction at a time, in the order a photographer would fix things:
- * find the subject → light → distance → position → steadiness → shoot.
+ * find the subject → light → level/angle → distance → position → steadiness → shoot.
  *
  * Directions describe moving the phone. Detections are already in displayed
  * coordinates (mirrored for the selfie preview). Moving the phone right slides
  * the scene left on screen for both the rear camera and a mirrored preview, so
  * the same rule holds for both and no mirror branch is needed.
  */
-export type GuideStep = 'subject' | 'light' | 'distance' | 'position' | 'steady' | 'ready';
+export type GuideStep =
+  'subject' | 'light' | 'level' | 'angle' | 'distance' | 'position' | 'steady' | 'ready';
 export type GuideTone = 'search' | 'adjust' | 'almost' | 'ready';
 export type Nudge = 'left' | 'right' | 'up' | 'down' | 'in' | 'out' | null;
 export type LiveGuide = {
@@ -31,9 +34,13 @@ export type GuideInput = {
   advice: InstantAdvice | null;
   framing: FramingAdvice | null;
   sample: LiveSample | null | undefined;
-  /** A composition the user pinned; the automatic target is hidden then. */
+  /** A composition the user pinned; its own target is measured. */
   pinnedTip: string | null;
   fallback: string;
+  /** Phone tilt, when the sensor is available. */
+  level?: DeviceLevel | null;
+  /** The rear camera, which can aim down at people. */
+  rear?: boolean;
 };
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
@@ -42,10 +49,11 @@ const FAR = 0.18;
 export function positionMove(
   anchor: { x: number; y: number },
   target: { x: number; y: number },
+  axis: Axis = 'both',
 ): { nudge: Nudge; headline: string; distance: number } {
   // Subject has to travel target - anchor on screen; the phone moves the other way.
-  const dx = target.x - anchor.x,
-    dy = target.y - anchor.y,
+  const dx = axis === 'y' ? 0 : target.x - anchor.x,
+    dy = axis === 'x' ? 0 : target.y - anchor.y,
     distance = Math.hypot(dx, dy);
   const horizontal = Math.abs(dx) >= Math.abs(dy);
   const amount = distance > FAR ? '' : ' một chút';
@@ -72,18 +80,27 @@ export function liveGuide(i: GuideInput): LiveGuide {
   const s = i.sample;
   const light = !s ? 0.7 : s.usable ? 1 : 0.2;
   const steady = clamp(1 - (s?.motion ?? 0) / 0.12);
-  const target = i.pinnedTip ? null : (i.advice?.target ?? null),
-    anchor = i.advice?.anchor ?? null;
-  const distance = target && anchor ? Math.hypot(target.x - anchor.x, target.y - anchor.y) : null;
+  const target = i.advice?.target ?? null,
+    anchor = i.advice?.anchor ?? null,
+    axis = i.advice?.axis ?? 'both';
+  const distance =
+    target && anchor
+      ? Math.hypot(axis === 'y' ? 0 : target.x - anchor.x, axis === 'x' ? 0 : target.y - anchor.y)
+      : null;
   const place = distance === null ? 0.6 : clamp(1 - distance / 0.3);
   const framed = !i.framing || i.framing.action === 'hold' ? 1 : 0.45;
   const score = clamp(0.5 * place + 0.2 * framed + 0.15 * steady + 0.15 * light);
   const name =
-    i.advice?.scene === 'people'
-      ? 'người'
-      : i.advice?.scene === 'objects'
-        ? 'chủ thể'
-        : 'điểm nhấn';
+    axis === 'y'
+      ? 'đường chân trời'
+      : i.advice?.scene === 'people'
+        ? i.advice.subject?.kind === 'face'
+          ? 'mắt'
+          : 'người'
+        : i.advice?.scene === 'objects'
+          ? 'chủ thể'
+          : 'điểm nổi bật';
+  const why = i.advice?.why ? ` ${i.advice.why}` : '';
   const result = (
     step: GuideStep,
     tone: GuideTone,
@@ -98,7 +115,7 @@ export function liveGuide(i: GuideInput): LiveGuide {
       'subject',
       'search',
       'Tìm lại chủ thể',
-      'Lia chậm hoặc mở rộng khung. Chạm vào chủ thể khi nó hiện lại.',
+      'Lia máy thật chậm hoặc lùi ra. Chạm vào chủ thể khi nó hiện lại.',
       'out',
       0.08,
     );
@@ -123,29 +140,49 @@ export function liveGuide(i: GuideInput): LiveGuide {
       null,
       Math.min(score, 0.25),
     );
+  if (needsLevel(i.level ?? null, i.advice?.scene !== 'people'))
+    return result(
+      'level',
+      'adjust',
+      'Cầm máy cho thẳng',
+      'Xoay nhẹ máy đến khi vạch ngang giữa màn hình chuyển xanh. Ảnh nghiêng trông như bị đổ.',
+      null,
+      Math.min(score, 0.6),
+    );
+  if (i.rear && i.advice?.scene === 'people' && i.level && !i.level.flat && i.level.pitch > 25)
+    return result(
+      'angle',
+      'adjust',
+      'Hạ máy ngang tầm mắt',
+      'Chụp chúi từ trên xuống làm người thấp và nhỏ đi. Khuỵu gối hoặc hạ máy xuống ngang mắt họ.',
+      'down',
+      Math.min(score, 0.6),
+    );
   if (i.framing && i.framing.action !== 'hold') {
     const m = framingMove[i.framing.action];
     return result('distance', 'adjust', m.headline, i.framing.text, m.nudge);
   }
   if (target && anchor && !i.advice?.aligned) {
-    const m = positionMove(anchor, target);
+    const m = positionMove(anchor, target, axis);
     return result(
       'position',
       m.distance > FAR ? 'adjust' : 'almost',
       m.headline,
-      `Để ${name} trượt vào vòng tròn sáng trên khung.`,
+      `${name[0].toUpperCase()}${name.slice(1)} sẽ trượt vào vòng tròn sáng.${why}`,
       m.nudge,
     );
   }
-  if (!i.advice?.subject && !i.pinnedTip)
+  if (!target || !anchor) {
+    if (i.pinnedTip) return result('position', 'almost', 'Căn theo mẫu bạn chọn', i.pinnedTip);
     return result(
       'subject',
       'search',
-      'Chạm chọn điểm nhấn',
-      s?.instruction ?? i.fallback,
+      'Hướng máy vào thứ bạn muốn chụp',
+      'AI sẽ tự tìm điểm nhấn và chỉ cách căn khung. Có thể chạm để chọn vật khác.',
       null,
       Math.min(score, 0.55),
     );
+  }
   if (steady < 0.6)
     return result(
       'steady',
@@ -155,13 +192,13 @@ export function liveGuide(i: GuideInput): LiveGuide {
       null,
       Math.min(score, 0.85),
     );
-  // A pinned pattern has no measured target, so it never claims "ready".
-  if (i.pinnedTip) return result('position', 'almost', 'Căn theo mẫu bạn giữ', i.pinnedTip);
   return result(
     'ready',
     'ready',
     'Đẹp rồi, bấm chụp',
-    'Vị trí, khoảng cách và ánh sáng đều đang cân.',
+    i.advice?.depthTip
+      ? `Mẹo chiều sâu: ${i.advice.depthTip}`
+      : 'Vị trí, khoảng cách và ánh sáng đều đang cân.',
     null,
     Math.max(score, 0.96),
   );
